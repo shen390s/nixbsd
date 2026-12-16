@@ -1,14 +1,6 @@
 {
   inputs = {
     nixpkgs.url = "https://channels.nixos.org/nixos-unstable-small/nixexprs.tar.xz";
-    cppnix = {
-      url = "github:nixos/nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    mini-tmpfiles = {
-      url = "github:nixos-bsd/mini-tmpfiles";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     flake-compat.url = "https://flakehub.com/f/edolstra/flake-compat/1.tar.gz";
   };
 
@@ -25,8 +17,6 @@
     {
       self,
       nixpkgs,
-      cppnix ? null,
-      mini-tmpfiles,
       ...
     }:
     let
@@ -89,8 +79,6 @@
             inherit (nixpkgs) lib;
             nixpkgsPath = nixpkgs.outPath;
             specialArgs = {
-              cppnixFlake = cppnix;
-              mini-tmpfiles-flake = mini-tmpfiles;
               nixbsdSource = self.outPath;
             }
             // (args.specialArgs or { });
