@@ -87,11 +87,14 @@ let
       target = "/nix/store.img";
     });
 
-  legacyBootArguments = lib.optionalString bootable ''-o "bootimage=i386;$root/${bootImage}" -o no-emul-boot'';
-  efiBootArguments = lib.optionalString efiBootable ''-o "bootimage=i386;$root/${efiBootImage}" -o no-emul-boot -o platformid=efi'';
-  bootableArguments =
-    (lib.optionalString bootable legacyBootArguments)
-    + (lib.optionalString efiBootable efiBootArguments);
+  # xorriso El Torito arguments; image paths are relative to the ISO root.
+  legacyBootArguments = "-b ${lib.removePrefix "/" bootImage} -no-emul-boot";
+  efiBootArguments = "-e ${lib.removePrefix "/" efiBootImage} -no-emul-boot";
+  bootableArguments = lib.concatStringsSep " " (
+    lib.optional bootable legacyBootArguments
+    ++ lib.optional (bootable && efiBootable) "-eltorito-alt-boot"
+    ++ lib.optional efiBootable efiBootArguments
+  );
 
   additionalSize = null;
   totalSize = null;
@@ -140,13 +143,17 @@ let
     popd
   '';
 
+  # FreeBSD's `makefs -t cd9660 -o rockridge` writes invalid Rock Ridge
+  # continuation entries (SUSP "CE") for some directories. The FreeBSD
+  # cd9660 driver then silently drops directory entries (e.g.
+  # sw/bin/nixos-generate-config went missing on the live ISO), and
+  # bsdtar/isoinfo abort reading the image. xorriso writes valid Rock Ridge.
   isoBuilder = ''
-    ${mtreeBuilder}
-    # -D => ignore duplicate error
-    # -N $root/etc => use passwd/users from etc content
-    # TODO: $bootable
-    ${pkgs.buildPackages.freebsd.makefs}/bin/makefs -t cd9660 -o omit-trailing-period -o allow-multidot -o allow-deep-trees -o rockridge \
-      -o label=${volumeID} ${bootableArguments} -F $root/../.mtree $out $root
+    xorriso -as mkisofs \
+      -iso-level 3 -R -uid 0 -gid 0 \
+      -V ${lib.escapeShellArg volumeID} \
+      ${bootableArguments} \
+      -o $out $root
   '';
 
   builder =
@@ -253,8 +260,7 @@ pkgs.runCommand isoName
       tooLargeIntermediate = true;
     };
     nativeBuildInputs = [
-      pkgs.freebsd.makefs
-      pkgs.freebsd.mtree
+      pkgs.buildPackages.xorriso
       pkgs.buildPackages.tree
       pkgs.buildPackages.rsync
     ];
