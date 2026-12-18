@@ -144,6 +144,6 @@
         // lib.optionalAttrs (attrs ? isoImage) {
           inherit (attrs) isoImage;
         }
-      ) self.packages.x86_64-linux;
+      ) (lib.getAttrs (lib.attrNames self.nixosConfigurations) self.packages.x86_64-linux);
     };
 }
