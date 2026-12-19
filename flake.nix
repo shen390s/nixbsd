@@ -9,7 +9,7 @@
       "https://attic.shenrs.eu/nixbsd"
     ];
     extra-trusted-public-keys = [
-      "nixbsd:CVc5jh1+of1Qy1Hdpf7Qi3pweICXIeP8kf+/DTu9ocg="
+      "nixbsd:j34fk3lP+zyZ+9cg78U10fx5cenTTZvEDhixxTzMbXE="
     ];
   };
 
@@ -69,6 +69,26 @@
           system = extended.config.system.build.toplevel;
           inherit (extended) pkgs config;
         };
+      # The ISO installs the cross-built `base` system by default, so an
+      # install can be served entirely from the binary cache. The path is
+      # recorded without string context: it is not pulled into the ISO
+      # closure and must be pushed to the cache separately.
+      withPrebuiltSystem =
+        buildPlatform: name:
+        let
+          conf = self.nixosConfigurations.${name};
+          base = makeImage buildPlatform self.nixosConfigurations.base;
+        in
+        if name == "iso" && self.nixosConfigurations ? base then
+          conf.extendModules {
+            modules = [
+              {
+                installer.prebuiltSystem = builtins.unsafeDiscardStringContext base.toplevel.outPath;
+              }
+            ];
+          }
+        else
+          conf;
     in
     {
       lib.nixbsdSystem =
@@ -107,7 +127,7 @@
                else if lib.hasInfix "openbsd" hostPlatform then "openbsd-x86_64"
                else hostPlatform;
 
-          buildImage = name: makeImage currentSystem (self.nixosConfigurations.${name});
+          buildImage = name: makeImage currentSystem (withPrebuiltSystem currentSystem name);
 
           # Build a map: { freebsd-x86_64 = { iso = ...; base = ...; }; openbsd-x86_64 = { ... }; }
           allImages = lib.foldlAttrs (acc: name: conf:
@@ -125,7 +145,7 @@
       # not the target. E.g. packages.x86_64-linux.iso builds a FreeBSD ISO on Linux.
       packages = forAllSystems (
         system:
-        lib.mapAttrs (name: makeImage system) self.nixosConfigurations
+        lib.mapAttrs (name: _: makeImage system (withPrebuiltSystem system name)) self.nixosConfigurations
         // {
           tools = nixpkgs.legacyPackages.${system}.callPackages ./modules/installer/tools/package.nix { };
         }

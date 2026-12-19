@@ -25,14 +25,21 @@ usage() {
   echo "  --yes           Skip confirmation prompt"
   echo "  --no-install    Only partition and generate config, don't run nixos-install"
   echo "  --mount-point   Mount point (default: /mnt)"
+  echo "  --system PATH   Install this prebuilt system store path (fetched from"
+  echo "                  the binary cache) instead of building the generated config"
+  echo "  --build         Build the generated configuration even if the ISO"
+  echo "                  provides a prebuilt system ($PREBUILT_FILE)"
   echo "  --help          Show this help"
   exit 0
 }
 
+PREBUILT_FILE="/etc/nixbsd/prebuilt-system"
 DISK=""
 YES=0
 NO_INSTALL=0
 MOUNT_POINT="/mnt"
+SYSTEM=""
+FORCE_BUILD=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -48,6 +55,13 @@ while [ $# -gt 0 ]; do
     --mount-point)
       shift
       MOUNT_POINT="$1"
+      ;;
+    --system)
+      shift
+      SYSTEM="$1"
+      ;;
+    --build)
+      FORCE_BUILD=1
       ;;
     /dev/*)
       DISK="$1"
@@ -149,8 +163,33 @@ if [ "$NO_INSTALL" -eq 1 ]; then
   exit 0
 fi
 
-echo "==> Running nixos-install --root $MOUNT_POINT..."
-nixos-install --root "$MOUNT_POINT"
+if [ -z "$SYSTEM" ] && [ "$FORCE_BUILD" -eq 0 ] && [ -r "$PREBUILT_FILE" ]; then
+  SYSTEM=$(head -n 1 "$PREBUILT_FILE")
+fi
+
+if [ -n "$SYSTEM" ]; then
+  echo "==> Installing prebuilt system $SYSTEM"
+  echo "    (fetched from the binary cache; the generated configuration.nix"
+  echo "    is not used until you run nixos-rebuild. Use --build to build it now.)"
+  # Fetch the closure into the target store first. nix has been seen to
+  # crash intermittently while substituting many paths in parallel on
+  # FreeBSD; a retry resumes from the paths that already arrived.
+  attempt=1
+  until nix-store --store "$MOUNT_POINT" --realise "$SYSTEM" >/dev/null; do
+    if [ "$attempt" -ge 3 ]; then
+      echo "Error: could not fetch $SYSTEM after $attempt attempts." >&2
+      echo "Check the binary cache, or rerun with --build to build from source." >&2
+      exit 1
+    fi
+    attempt=$((attempt + 1))
+    echo "==> Fetch failed, retrying (attempt $attempt of 3)..."
+  done
+  echo "==> Running nixos-install --root $MOUNT_POINT --system $SYSTEM..."
+  nixos-install --root "$MOUNT_POINT" --system "$SYSTEM"
+else
+  echo "==> Running nixos-install --root $MOUNT_POINT..."
+  nixos-install --root "$MOUNT_POINT"
+fi
 
 echo ""
 echo "==> Installation complete!"

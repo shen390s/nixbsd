@@ -8,10 +8,61 @@ bootable live ISO image.
 Build the live ISO from the NixBSD flake:
 
 ```console
-$ nix build .#packages.x86_64-linux.iso.isoImage
+$ nix build .#images.freebsd-x86_64.iso.isoImage
 ```
 
-The resulting ISO is placed in `./result/iso/`.
+`.#packages.x86_64-linux.iso.isoImage` builds the same image. The output
+is the ISO file itself, so `./result` is a symlink to
+`nixbsd-<release>.<rev>.iso`.
+
+The ISO records the store path of the `base` system configuration, which
+`nixbsd-install-to-disk` installs by default (see
+[](#sec-quick-install)). That system is not stored on the ISO; it is
+fetched from the binary cache during installation. If you build an ISO
+from a modified tree, push the matching `base` system to your cache (see
+[](#sec-binary-cache)).
+
+### Binary Cache {#sec-binary-cache}
+
+The ISO and installed systems use these substituters by default, in
+order:
+
+- `https://attic.shenrs.eu/nixbsd` (key
+  `nixbsd:j34fk3lP+zyZ+9cg78U10fx5cenTTZvEDhixxTzMbXE=`)
+- `https://attic.mildlyfunctional.gay/nixbsd` (fallback)
+- `https://cache.nixos.org`
+
+They are set by the `nixbsd.extraSubstituters` and
+`nixbsd.extraTrustedPublicKeys` options in
+`modules/misc/substituter.nix`. To use a different cache for one
+command, pass it on the command line:
+
+```console
+# nixos-install --root /mnt \
+    --option substituters https://my.cache/nixbsd \
+    --option trusted-public-keys 'nixbsd:...'
+```
+
+To fill a cache with everything an install needs, build the ISO and the
+`base` system and push both closures. With the attic client:
+
+```console
+$ nix build --no-link --print-out-paths .#images.freebsd-x86_64.iso.isoImage \
+    | xargs nix-store -qR | attic push <server>:nixbsd --stdin
+$ nix build --no-link --print-out-paths .#images.freebsd-x86_64.base.toplevel \
+    | xargs nix-store -qR | attic push <server>:nixbsd --stdin
+```
+
+The `base` store path depends on the whole source tree, so push again
+after every change you build an ISO from.
+
+::: {.note}
+Cross-built paths (built on Linux) have different store hashes from
+native builds done inside NixBSD. A plain `nixos-install` in the live
+environment evaluates a native build and will not find the cross-built
+paths in the cache, so it builds the whole toolchain from source. The
+prebuilt-system install avoids this.
+:::
 
 ## Booting the ISO {#sec-booting-iso}
 
@@ -25,41 +76,46 @@ $ dd if=result/iso/nixbsd-*.iso of=/dev/sdX bs=4M status=progress
 
 Then boot from the USB drive via your system's UEFI boot menu.
 
-### QEMU with KVM and OVMF (Testing) {#sec-qemu-testing}
+### Virtual Machine (QEMU with OVMF) {#sec-qemu-testing}
 
-Create a virtual disk and a writable copy of the OVMF UEFI variables:
+The VM needs UEFI firmware (OVMF), at least 4 GB of RAM, a virtio disk
+of 20 GB or more, and network access for the binary cache. The OVMF
+firmware path varies by distribution:
 
-```console
-$ qemu-img create -f qcow2 nixbsd-disk.qcow2 40G
-$ cp /path/to/OVMF_VARS.fd ovmf_vars.fd
-```
-
-Boot the ISO:
-
-```console
-$ qemu-system-x86_64 \
-    -machine q35,accel=kvm \
-    -cpu host \
-    -m 4096 \
-    -smp 4 \
-    -drive if=pflash,format=raw,readonly=on,file=/path/to/OVMF_CODE.fd \
-    -drive if=pflash,format=raw,file=ovmf_vars.fd \
-    -cdrom result/iso/nixbsd-*.iso \
-    -drive file=nixbsd-disk.qcow2,format=qcow2,if=virtio \
-    -boot d \
-    -net nic,model=virtio \
-    -net user,hostfwd=tcp::2222-:22 \
-    -serial mon:stdio
-```
-
-The OVMF firmware path varies by distribution:
-
-- NixOS/Nix: `$(nix build nixpkgs#OVMF.fd --print-out-paths)/FV/`
+- NixOS/Nix: `$(nix build nixpkgs#OVMF.fd --no-link --print-out-paths)/FV/`
 - Debian/Ubuntu: `/usr/share/OVMF/`
 - Fedora: `/usr/share/edk2/ovmf/`
 
-Remove `accel=kvm` and `-cpu host` if hardware virtualization is not
-available (use `-cpu max` instead).
+Create a virtual disk and a writable copy of the OVMF UEFI variables.
+Keep `ovmf_vars.fd` after the install: the installer writes the boot
+entry into it.
+
+```console
+$ OVMF=$(nix build nixpkgs#OVMF.fd --no-link --print-out-paths)/FV
+$ qemu-img create -f qcow2 nixbsd-disk.qcow2 24G
+$ cp $OVMF/OVMF_VARS.fd ovmf_vars.fd && chmod u+w ovmf_vars.fd
+```
+
+Boot the ISO with the console on the terminal:
+
+```console
+$ qemu-system-x86_64 \
+    -enable-kvm -cpu host \
+    -m 6G -smp 4 \
+    -nographic -serial mon:stdio \
+    -drive if=pflash,format=raw,readonly=on,file=$OVMF/OVMF_CODE.fd \
+    -drive if=pflash,format=raw,file=ovmf_vars.fd \
+    -drive file=nixbsd-disk.qcow2,if=none,id=hd0,format=qcow2 \
+    -device virtio-blk-pci,drive=hd0 \
+    -cdrom result -boot d \
+    -nic user,hostfwd=tcp::2222-:22
+```
+
+The disk appears as `/dev/vtbd0` in the guest and the network card as
+`em0`. Remove `-enable-kvm -cpu host` if hardware virtualization is not
+available (use `-cpu max` instead); the install then takes much longer.
+Drop `-nographic` to get a graphical window instead of the serial
+console. Press `Ctrl-a x` to quit QEMU from the serial console.
 
 ### Live Environment Credentials {#sec-live-credentials}
 
@@ -68,6 +124,50 @@ available (use `-cpu max` instead).
 - SSH: `ssh -p 2222 root@localhost` (when using QEMU user networking above)
 
 ## Installing to Disk {#sec-installing}
+
+### Quick Install {#sec-quick-install}
+
+Log in to the live environment as `root` and run:
+
+```console
+# nixbsd-install-to-disk /dev/vtbd0
+```
+
+Type `yes` at the prompt, or pass `--yes` to skip it. The script
+destroys the partition table on the disk and then:
+
+1. creates a GPT table with a 512 MB EFI partition (label `ESP`) and a
+   UFS root partition (label `nixos`), formats and mounts them on `/mnt`;
+2. runs `nixos-generate-config --root /mnt`;
+3. fetches the prebuilt `base` system recorded in
+   `/etc/nixbsd/prebuilt-system` from the binary cache, retrying up to
+   three times;
+4. runs `nixos-install --root /mnt --system <path>`, which sets the
+   system profile and installs the boot loader.
+
+Nothing is compiled, so with a filled cache the install takes a few
+minutes. Options:
+
+- `--build` builds the generated `/mnt/etc/nixos/configuration.nix`
+  instead of installing the prebuilt system. This builds from source
+  inside the guest (see the note in [](#sec-binary-cache)).
+- `--system PATH` installs another prebuilt system store path. It must
+  be in a configured binary cache and must mount `/dev/gpt/nixos` as `/`
+  and `/dev/msdosfs/ESP` as `/boot`.
+- `--no-install` stops after generating the configuration, so you can
+  continue with [](#sec-edit-config) and [](#sec-run-installer).
+- `--mount-point DIR` uses `DIR` instead of `/mnt`.
+
+The prebuilt system is `configurations/base`: hostname `nixbsd-base`,
+SSH enabled, root password `toor`, and a `bestie` user (password `toor`)
+in `wheel`. Change the passwords after the first boot. The generated
+`/etc/nixos/configuration.nix` is not used until you run
+`nixos-rebuild switch`.
+
+Then power off and boot from the disk as described in
+[](#sec-reboot).
+
+The rest of this section describes the manual steps.
 
 ### Partitioning {#sec-partitioning}
 
@@ -193,22 +293,25 @@ After installation completes, unmount and reboot:
 # reboot
 ```
 
-For QEMU, restart without the `-cdrom` and `-boot d` flags to boot from
-the hard disk:
+For QEMU, use `poweroff` instead of `reboot`, then start the VM again
+without `-cdrom` and `-boot d`, with the same `ovmf_vars.fd`, and mark
+the disk as the boot device:
 
 ```console
 $ qemu-system-x86_64 \
-    -machine q35,accel=kvm \
-    -cpu host \
-    -m 4096 \
-    -smp 4 \
-    -drive if=pflash,format=raw,readonly=on,file=/path/to/OVMF_CODE.fd \
+    -enable-kvm -cpu host \
+    -m 6G -smp 4 \
+    -nographic -serial mon:stdio \
+    -drive if=pflash,format=raw,readonly=on,file=$OVMF/OVMF_CODE.fd \
     -drive if=pflash,format=raw,file=ovmf_vars.fd \
-    -drive file=nixbsd-disk.qcow2,format=qcow2,if=virtio \
-    -net nic,model=virtio \
-    -net user,hostfwd=tcp::2222-:22 \
-    -serial mon:stdio
+    -drive file=nixbsd-disk.qcow2,if=none,id=hd0,format=qcow2 \
+    -device virtio-blk-pci,drive=hd0,bootindex=1 \
+    -nic user,hostfwd=tcp::2222-:22
 ```
+
+The system boots to a `login:` prompt on the serial console. Log in as
+`root` (password `toor` after a quick install), or over SSH with
+`ssh -p 2222 root@localhost`.
 
 ### Post-Install: Serial Console {#sec-serial-console}
 
@@ -322,6 +425,36 @@ If missing, re-run the boot loader installer:
 ```console
 # NIXOS_INSTALL_BOOTLOADER=1 /run/current-system/bin/switch-to-configuration boot
 ```
+
+### Installer builds the whole toolchain {#sec-trouble-full-build}
+
+If `nixos-install` reports thousands of derivations to build (starting
+with `bootstrap-tools`, `coreutils` and `clang`), it is building a native
+configuration that is not in the binary cache. Use the quick install
+without `--build`, and check that the cache holds the prebuilt system:
+
+```console
+# nix path-info --store https://attic.shenrs.eu/nixbsd $(cat /etc/nixbsd/prebuilt-system)
+```
+
+If it is missing, push it from the build machine (see
+[](#sec-binary-cache)).
+
+### nix crashes with "Segmentation fault" while fetching {#sec-trouble-nix-segfault}
+
+nix in the live environment sometimes crashes while substituting many
+paths in parallel. `nixbsd-install-to-disk` retries the fetch up to three
+times, and each retry continues from the paths already downloaded. If you
+run the steps by hand, rerun the failed command.
+
+### SSL warnings for attic.mildlyfunctional.gay {#sec-trouble-old-cache}
+
+Warnings such as `unable to download
+'https://attic.mildlyfunctional.gay/nixbsd/nix-cache-info': SSL peer
+certificate ... was not OK` come from the fallback cache, whose
+certificate does not match its hostname. nix skips it and uses the
+other caches, so the warnings are harmless. To silence them, set
+`nixbsd.extraSubstituters` to your own cache only.
 
 ### Cannot find disk device {#sec-trouble-disk-device}
 

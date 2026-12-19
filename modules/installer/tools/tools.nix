@@ -32,7 +32,25 @@ in
     '';
   };
 
+  options.installer.prebuiltSystem = mkOption {
+    type = types.nullOr types.str;
+    default = null;
+    example = "/nix/store/...-nixos-system-nixbsd-base-x86_64-unknown-freebsd";
+    description = ''
+      Store path of a prebuilt system toplevel that `nixbsd-install-to-disk`
+      installs by default instead of building the generated configuration.
+      The path is not part of this system's closure: it is fetched from the
+      configured substituters at install time, so it must be in a binary
+      cache. The installed system must mount `/dev/gpt/nixos` as `/` and
+      `/dev/msdosfs/ESP` as `/boot`, the layout the installer creates.
+    '';
+  };
+
   config = lib.mkMerge [
+    (lib.mkIf (config.installer.prebuiltSystem != null) {
+      environment.etc."nixbsd/prebuilt-system".text = config.installer.prebuiltSystem + "\n";
+    })
+
     (lib.mkIf (config.nix.enable && !config.system.disableInstallerTools) {
       environment.systemPackages = with tools; [
         nixos-install
