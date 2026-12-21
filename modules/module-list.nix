@@ -44,6 +44,7 @@ in
   ./config/sysctl.nix
   ./config/system-path.nix
   ./config/terminfo.nix
+  ./config/time.nix
   ./config/user-class.nix
   ./config/users-groups.nix
   ./hardware/opengl.nix
