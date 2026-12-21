@@ -112,6 +112,41 @@ if [ ! -e "$DISK" ]; then
   exit 1
 fi
 
+# Refuse to touch a disk that is in use. Partitions can be mounted or used
+# for swap under their raw name (da0p2) or a GEOM label (gpt/nixos,
+# ufs/nixos, msdosfs/ESP), so collect every name that refers to the disk.
+DISK_NAME="${DISK#/dev/}"
+disk_aliases() {
+  echo "$DISK_NAME"
+  gpart show "$DISK_NAME" >/dev/null 2>&1 || return 0
+  # (if-statements, not `[ ] && ...`: under set -e a false test as the last
+  # command of a loop makes the whole script exit.)
+  gpart list "$DISK_NAME" 2>/dev/null | while read -r _ key name; do
+    if [ "$key" = "Name:" ] && [ "$name" != "$DISK_NAME" ]; then echo "$name"; fi
+  done
+  glabel status -s 2>/dev/null | while read -r label _ component; do
+    case "$component" in
+      "$DISK_NAME"|"$DISK_NAME"[ps]*) echo "$label" ;;
+    esac
+  done
+}
+in_use=""
+for alias in $(disk_aliases); do
+  in_use="$in_use$(mount -p 2>/dev/null | while read -r dev mp _; do
+    if [ "$dev" = "/dev/$alias" ]; then printf '\n  %s mounted on %s' "$dev" "$mp"; fi
+  done)"
+  in_use="$in_use$(swapctl -l 2>/dev/null | while read -r dev _; do
+    if [ "$dev" = "/dev/$alias" ]; then printf '\n  %s used as swap' "$dev"; fi
+  done)"
+done
+if [ -n "$in_use" ]; then
+  echo "Error: $DISK is in use:" >&2
+  echo "${in_use#?}" >&2
+  echo "Unmount it first, e.g.: umount $MOUNT_POINT/boot $MOUNT_POINT" >&2
+  echo "(and swapoff any swap on it). Nothing was changed." >&2
+  exit 1
+fi
+
 # Check --config before destroying anything
 if [ -n "$CONFIG_FILE" ] && [ ! -r "$CONFIG_FILE" ]; then
   echo "Error: cannot read configuration file '$CONFIG_FILE'." >&2
@@ -134,8 +169,10 @@ if [ "$YES" -eq 0 ]; then
   fi
 fi
 
-echo "==> Destroying existing partition table on $DISK..."
-gpart destroy -F "$DISK" 2>/dev/null || true
+if gpart show "$DISK_NAME" >/dev/null 2>&1; then
+  echo "==> Destroying existing partition table on $DISK..."
+  gpart destroy -F "$DISK"
+fi
 
 echo "==> Creating GPT partition table on $DISK..."
 gpart create -s gpt "$DISK"
