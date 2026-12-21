@@ -296,6 +296,16 @@ unreachable, the installer will build packages from source, which takes
 significantly longer.
 :::
 
+If the configuration declares remote builders (`nix.buildMachines`),
+`nixos-install` uses them for the installation too, and prints them
+before building. This is required when the configuration cross-compiles
+(`nixpkgs.buildPlatform = "x86_64-linux"`), since the live system cannot
+build Linux derivations itself. The SSH key named in `sshKey` must exist
+in the live environment at that path, readable by root; copy it there
+and connect once with `ssh -i <key> <user>@<builder>` to accept the host
+key. Builders given with `--option builders ...` on the command line take
+precedence.
+
 ### Rebooting {#sec-reboot}
 
 After installation completes, unmount and reboot:

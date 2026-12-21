@@ -241,6 +241,52 @@ if [[ -z $system ]]; then
             ;;
     esac
 
+    # Use the remote builders the target configuration declares
+    # (nix.buildMachines). The live system's nix.conf does not know about
+    # them, so without this a configuration that cross-compiles on a Linux
+    # builder (nixpkgs.buildPlatform) fails with "platform mismatch".
+    # Skipped when builders are given on the command line.
+    if [[ " ${extraBuildFlags[*]} " != *" builders "* ]]; then
+        # Evaluate against the same store as the build below: on FreeBSD the
+        # live store cannot hold the paths evaluation creates, the target can.
+        # The chroot store flags only make sense inside the chroot.
+        evalStoreFlags=()
+        [[ ${#chrootFlags[@]} -ne 0 ]] || evalStoreFlags=("${storeFlags[@]}")
+        if [[ -z $flake ]]; then
+            machines="$(nix-instantiate --eval --json "${evalStoreFlags[@]}" "${extraBuildFlags[@]}" \
+                '<nixbsd/nixos>' -I "nixos-config=$NIXOS_CONFIG" \
+                -A 'config.environment.etc."nix/machines".text' 2>/dev/null | jq -r . || true)"
+            useSubst="$(nix-instantiate --eval --json "${evalStoreFlags[@]}" "${extraBuildFlags[@]}" \
+                '<nixbsd/nixos>' -I "nixos-config=$NIXOS_CONFIG" \
+                -A 'config.nix.settings.builders-use-substitutes' 2>/dev/null || true)"
+        else
+            machines="$(nix "${flakeFlags[@]}" eval --raw "${evalStoreFlags[@]}" "${lockFlags[@]}" \
+                "$flake#$flakeAttr.config.environment.etc.\"nix/machines\".text" 2>/dev/null || true)"
+            useSubst="$(nix "${flakeFlags[@]}" eval --json "${evalStoreFlags[@]}" "${lockFlags[@]}" \
+                "$flake#$flakeAttr.config.nix.settings.builders-use-substitutes" 2>/dev/null || true)"
+        fi
+        if [[ -n "${machines//[[:space:]]/}" ]]; then
+            machinesFile="$tmpdir/machines"
+            printf '%s\n' "$machines" > "$machinesFile"
+            echo "using remote builders from the configuration:"
+            sed 's/^/  /' "$machinesFile"
+            # Fields: URI systems ssh-key ...; the key must exist here, in the
+            # live system, since this process makes the SSH connections.
+            while read -r _uri _systems key _rest; do
+                if [[ -n "$key" && "$key" != - && ! -r "$key" ]]; then
+                    echo "warning: SSH key $key for builder $_uri is missing on this system;" >&2
+                    echo "         copy it here before installing, or builds will fail." >&2
+                fi
+            done < "$machinesFile"
+            # Inside the chroot (non-FreeBSD hosts) the file is seen without
+            # the mount point prefix.
+            builderFile="$machinesFile"
+            [[ ${#chrootFlags[@]} -eq 0 ]] || builderFile="${machinesFile#"$mountPoint"}"
+            extraBuildFlags+=(--option builders "@$builderFile")
+            [[ "$useSubst" == false ]] || extraBuildFlags+=(--option builders-use-substitutes true)
+        fi
+    fi
+
     outLink="$tmpdir/system"
     if [[ -z $flake ]]; then
         echo "building the configuration in $NIXOS_CONFIG..."
