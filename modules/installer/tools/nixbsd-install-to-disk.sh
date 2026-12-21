@@ -29,7 +29,15 @@ usage() {
   echo "                  the binary cache) instead of building the generated config"
   echo "  --build         Build the generated configuration even if the ISO"
   echo "                  provides a prebuilt system ($PREBUILT_FILE)"
+  echo "  --edit          Open configuration.nix in \$EDITOR (default: vi) before"
+  echo "                  installing. Asked interactively unless --yes is given."
+  echo "  --config FILE   Use FILE as configuration.nix instead of the generated one"
   echo "  --help          Show this help"
+  echo ""
+  echo "A configuration.nix that differs from the generated one is built with"
+  echo "nixos-install instead of installing the prebuilt system. That is a native"
+  echo "build unless the configuration cross-compiles on a Linux builder (see the"
+  echo "nixpkgs.buildPlatform comment in the generated file)."
   exit 0
 }
 
@@ -40,6 +48,8 @@ NO_INSTALL=0
 MOUNT_POINT="/mnt"
 SYSTEM=""
 FORCE_BUILD=0
+EDIT=""
+CONFIG_FILE=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -62,6 +72,13 @@ while [ $# -gt 0 ]; do
       ;;
     --build)
       FORCE_BUILD=1
+      ;;
+    --edit)
+      EDIT=1
+      ;;
+    --config)
+      shift
+      CONFIG_FILE="$1"
       ;;
     /dev/*)
       DISK="$1"
@@ -92,6 +109,12 @@ fi
 # Verify the disk exists
 if [ ! -e "$DISK" ]; then
   echo "Error: disk device '$DISK' does not exist." >&2
+  exit 1
+fi
+
+# Check --config before destroying anything
+if [ -n "$CONFIG_FILE" ] && [ ! -r "$CONFIG_FILE" ]; then
+  echo "Error: cannot read configuration file '$CONFIG_FILE'." >&2
   exit 1
 fi
 
@@ -148,11 +171,37 @@ echo ""
 echo "==> Running nixos-generate-config --root $MOUNT_POINT..."
 nixos-generate-config --root "$MOUNT_POINT"
 
+CONF="$MOUNT_POINT/etc/nixos/configuration.nix"
+GENERATED_CONF="$(mktemp)"
+trap 'rm -f "$GENERATED_CONF"' EXIT
+cp "$CONF" "$GENERATED_CONF"
+
 echo ""
 echo "==> Generated configuration files:"
-echo "  $MOUNT_POINT/etc/nixos/configuration.nix"
+echo "  $CONF"
 echo "  $MOUNT_POINT/etc/nixos/hardware-configuration.nix"
 echo ""
+
+if [ -n "$CONFIG_FILE" ]; then
+  echo "==> Using $CONFIG_FILE as configuration.nix"
+  cp "$CONFIG_FILE" "$CONF"
+fi
+
+# Offer to edit the configuration in interactive runs.
+if [ -z "$EDIT" ] && [ "$YES" -eq 0 ] && [ "$NO_INSTALL" -eq 0 ] && [ -t 0 ]; then
+  printf "Edit %s before installing? [y/N] " "$CONF"
+  read -r answer
+  case "$answer" in
+    y|Y|yes|YES) EDIT=1 ;;
+  esac
+fi
+
+if [ "$EDIT" = 1 ]; then
+  ${EDITOR:-vi} "$CONF"
+fi
+
+CONF_CHANGED=0
+cmp -s "$CONF" "$GENERATED_CONF" || CONF_CHANGED=1
 
 if [ "$NO_INSTALL" -eq 1 ]; then
   echo "Skipping nixos-install (--no-install specified)."
@@ -161,6 +210,15 @@ if [ "$NO_INSTALL" -eq 1 ]; then
   echo "  1. Edit $MOUNT_POINT/etc/nixos/configuration.nix"
   echo "  2. Run: nixos-install --root $MOUNT_POINT"
   exit 0
+fi
+
+if [ -z "$SYSTEM" ] && [ "$CONF_CHANGED" -eq 1 ]; then
+  # The prebuilt system does not contain the user's changes.
+  FORCE_BUILD=1
+  echo "==> configuration.nix was changed; building it instead of installing"
+  echo "    the prebuilt system. Unless it cross-compiles on a Linux builder"
+  echo "    (nixpkgs.buildPlatform), this is a native build that needs several"
+  echo "    GB of RAM and can take hours."
 fi
 
 if [ -z "$SYSTEM" ] && [ "$FORCE_BUILD" -eq 0 ] && [ -r "$PREBUILT_FILE" ]; then

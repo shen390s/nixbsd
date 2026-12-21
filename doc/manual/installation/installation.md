@@ -156,7 +156,20 @@ minutes. Options:
   and `/dev/msdosfs/ESP` as `/boot`.
 - `--no-install` stops after generating the configuration, so you can
   continue with [](#sec-edit-config) and [](#sec-run-installer).
+- `--edit` opens the generated `configuration.nix` in `$EDITOR` (default
+  `vi`) before installing. Without `--yes`, the script asks whether to
+  edit it.
+- `--config FILE` uses `FILE` as `configuration.nix` instead of the
+  generated one.
 - `--mount-point DIR` uses `DIR` instead of `/mnt`.
+
+If `configuration.nix` ends up different from the generated file (after
+`--edit` or `--config`), the script builds it with `nixos-install` instead
+of installing the prebuilt system, since the prebuilt system does not
+contain your changes. That is a native build, which needs several GB of
+RAM and can take hours, unless the configuration cross-compiles on a
+Linux builder (the `nixpkgs.buildPlatform` comment in the generated
+file).
 
 The prebuilt system is `configurations/base`: hostname `nixbsd-base`,
 SSH enabled, root password `toor`, and a `bestie` user (password `toor`)
