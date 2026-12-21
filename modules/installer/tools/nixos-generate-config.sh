@@ -355,6 +355,15 @@ generate_configuration() {
   # Enable the OpenSSH daemon.
   # services.sshd.enable = true;
 
+  # Binary caches for NixBSD packages, tried before cache.nixos.org. Paths
+  # are only found there if they were built the same way (see the
+  # nixpkgs.buildPlatform comment below). Add your own cache and its public
+  # key here, or set nixbsd.enableExtraSubstituters = false to use none.
+  nixbsd.extraSubstituters = [ "https://attic.shenrs.eu/nixbsd" ];
+  nixbsd.extraTrustedPublicKeys = [
+    "nixbsd:j34fk3lP+zyZ+9cg78U10fx5cenTTZvEDhixxTzMbXE="
+  ];
+
   # Offload builds to a remote builder over SSH. The SSH key must belong to
   # root, because the nix daemon makes the connection.
   #
