@@ -355,6 +355,37 @@ generate_configuration() {
   # Enable the OpenSSH daemon.
   # services.sshd.enable = true;
 
+  # Offload builds to a remote builder over SSH. The SSH key must belong to
+  # root, because the nix daemon makes the connection.
+  #
+  # By default this system is built natively, so the builder must run
+  # FreeBSD/NixBSD (system = "x86_64-freebsd"). To cross-compile on a Linux
+  # machine (e.g. NixOS) instead, also uncomment nixpkgs.buildPlatform below
+  # and set system = "x86_64-linux".
+  # nix.distributedBuilds = true;
+  # nix.buildMachines = [
+  #   {
+  #     hostName = "builder.example.org";
+  #     sshUser = "nixbuild";
+  #     sshKey = "/root/.ssh/id_ed25519";
+  #     system = "x86_64-freebsd";
+  #     maxJobs = 4;
+  #     speedFactor = 2;
+  #     supportedFeatures = [ "big-parallel" ];
+  #   }
+  # ];
+  # # Let the builder fetch dependencies from binary caches itself.
+  # nix.settings.builders-use-substitutes = true;
+
+  # Cross-compile this system on Linux instead of building it natively.
+  # Every derivation is then a Linux build: this machine cannot build any
+  # of them itself, so it needs a Linux builder above (system =
+  # "x86_64-linux"). In exchange, store paths match those built on Linux with
+  # `nix build .#images.freebsd-x86_64.<name>` and pushed to the binary
+  # cache, so most of the system is downloaded rather than built, and
+  # native-only build failures (package test suites) are avoided.
+  # nixpkgs.buildPlatform = "x86_64-linux";
+
   # This option defines the first version of NixBSD installed on this
   # particular machine, and is used to maintain compatibility with
   # application data (e.g. databases) created on older versions.
