@@ -68,6 +68,35 @@ done
 
 # --- Helper functions ---
 
+# Print the GPT label of a partition device (e.g. /dev/da0p2 -> nixbsd), or
+# nothing if it is not on a GPT disk, has no label, or the label is not a
+# plain name usable as /dev/gpt/<label>.
+gpt_label_of() {
+  local name="${1#/dev/}"
+  command -v gpart >/dev/null 2>&1 || return 0
+  gpart list 2>/dev/null | {
+    local scheme="" cur="" a b c
+    while read -r a b c; do
+      case "$a" in
+        Geom) scheme=""; cur="" ;;          # "Geom name: da0"
+        scheme:) scheme="$b" ;;             # "scheme: GPT"
+        label:)                             # "label: nixbsd"
+          if [ "$scheme" = "GPT" ] && [ "$cur" = "$name" ]; then
+            case "$b" in
+              ""|"(null)"|*[!A-Za-z0-9._-]*) ;;
+              *) echo "$b" ;;
+            esac
+            return 0
+          fi
+          ;;
+        *)
+          [ "$b" = "Name:" ] && cur="$c"    # "1. Name: da0p2"
+          ;;
+      esac
+    done
+  }
+}
+
 # Find a stable device path for a given device.
 # On FreeBSD, prefer /dev/gpt/*, /dev/ufsid/*, /dev/msdosfs/* over raw device nodes.
 find_stable_dev_path() {
@@ -96,6 +125,17 @@ find_stable_dev_path() {
         return
       fi
     done
+  fi
+
+  # GEOM withers /dev/gpt/<label> while the partition is open through its
+  # raw name (e.g. mounted as /dev/da0p2 on /mnt during installation), so
+  # the scan above misses it. Read the label from the partition table
+  # instead; /dev/gpt/<label> exists again on the next boot.
+  local gpt_label
+  gpt_label="$(gpt_label_of "$dev")"
+  if [ -n "$gpt_label" ]; then
+    echo "/dev/gpt/$gpt_label"
+    return
   fi
 
   # Check /dev/ufsid/ (UFS filesystem IDs)
