@@ -50,7 +50,9 @@ fi
 mkdir -p "$mountPoint/dev"
 chmod 0755 "$mountPoint/dev"
 _CLEANUP_MOUNTS=()
-trap 'test "${#_CLEANUP_MOUNTS}" = 0 || umount "${_CLEANUP_MOUNTS[@]}" || true' EXIT
+# Files created only to serve as mount points; removed after unmounting.
+_CLEANUP_FILES=()
+trap 'test "${#_CLEANUP_MOUNTS}" = 0 || umount "${_CLEANUP_MOUNTS[@]}" || true; test "${#_CLEANUP_FILES}" = 0 || rm -f "${_CLEANUP_FILES[@]}" || true' EXIT
 
 case "@hostPlatform@" in
     *-freebsd)
@@ -80,9 +82,12 @@ chroot_add_resolv_conf() {
 
     case "@hostPlatform@" in
         *-freebsd)
-            # ensure file exists to bind mount over
-            if [[ ! -f "$resolvConf" ]]; then
+            # ensure file exists to bind mount over. Remove it again on exit:
+            # left behind, the empty file makes resolvconf on the installed
+            # system refuse to write /etc/resolv.conf ("signature mismatch").
+            if [[ ! -e "$resolvConf" ]]; then
               install -Dm644 /dev/null "$resolvConf" || return 1
+              _CLEANUP_FILES+=("$resolvConf")
             fi
 
             mount -t nullfs /etc/resolv.conf "$resolvConf"
