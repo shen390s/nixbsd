@@ -195,5 +195,6 @@ echo ""
 echo "==> Installation complete!"
 echo ""
 echo "You can now reboot into your new NixBSD system."
-echo "  # umount -R $MOUNT_POINT"
+# FreeBSD's umount has no -R; unmount the ESP before the root.
+echo "  # umount $MOUNT_POINT/boot $MOUNT_POINT"
 echo "  # reboot"
