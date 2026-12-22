@@ -88,6 +88,9 @@ rec {
     version = nixosVersion;
     codeName = nixosCodeName;
     revision = nixosRevision;
+    # Empty when unknown; the script reports that. Leaving the placeholder
+    # unsubstituted fails the substitution check of the build.
+    configurationRevision = if configurationRevision == null then "" else configurationRevision;
     json = builtins.toJSON (
       {
         inherit nixosVersion;

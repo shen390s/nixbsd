@@ -14,7 +14,7 @@ case "$1" in
     echo "@revision@"
     ;;
   --configuration-revision)
-    if [[ "@configurationRevision@" =~ "@" ]]; then
+    if [[ -z "@configurationRevision@" ]]; then
       echo "$0: configuration revision is unknown" >&2
       exit 1
     fi

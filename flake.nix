@@ -147,7 +147,20 @@
         system:
         lib.mapAttrs (name: _: makeImage system (withPrebuiltSystem system name)) self.nixosConfigurations
         // {
-          tools = nixpkgs.legacyPackages.${system}.callPackages ./modules/installer/tools/package.nix { };
+          # One package with all installer tools in bin/ (flake outputs
+          # must be derivations); each tool stays reachable as tools.<name>.
+          tools =
+            let
+              hostPkgs = nixpkgs.legacyPackages.${system};
+              tools = lib.filterAttrs (_: lib.isDerivation) (
+                hostPkgs.callPackages ./modules/installer/tools/package.nix { }
+              );
+            in
+            hostPkgs.symlinkJoin {
+              name = "nixbsd-installer-tools";
+              paths = lib.attrValues tools;
+              passthru = tools;
+            };
         }
       );
 
