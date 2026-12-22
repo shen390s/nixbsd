@@ -53,6 +53,19 @@ let
     done
   '';
 
+  # /boot on the ISO. For BIOS boot, add cdboot (the El Torito boot image)
+  # and the BIOS loader, which FreeBSD's cdboot loads from /boot/loader.
+  biosStand = pkgs.stand-bios;
+  isoBootDir =
+    if cfg.biosBootable then
+      pkgs.runCommand "iso-boot-dir" { } ''
+        cp -r ${resolvedEspContents}/boot $out
+        chmod -R u+w $out
+        cp ${biosStand}/bin/cdboot ${biosStand}/bin/loader $out/
+      ''
+    else
+      "${resolvedEspContents}/boot";
+
   # Build the EFI boot image (FAT filesystem) for El-Torito booting
   efiBootImage = pkgs.callPackage ../../../lib/make-partition-image.nix {
     inherit pkgs lib;
@@ -79,9 +92,11 @@ let
         target = "/boot/efi.img";
       }
       # Boot loader files (lua scripts, defaults, config) on the ISO root
-      # so that loader.efi can find them when it switches currdev to cd0:
+      # so that loader.efi can find them when it switches currdev to cd0.
+      # With BIOS boot, this also holds cdboot and the BIOS loader, which
+      # read the same lua scripts and config.
       {
-        source = "${resolvedEspContents}/boot";
+        source = "${isoBootDir}";
         target = "/boot";
       }
       # Kernel and initmd files referenced by the boot config
@@ -140,6 +155,17 @@ in
         '';
       };
 
+      biosBootable = mkOption {
+        default = pkgs.stdenv.hostPlatform.isx86;
+        defaultText = literalExpression "pkgs.stdenv.hostPlatform.isx86";
+        type = types.bool;
+        description = ''
+          Whether the ISO also boots on legacy BIOS (e.g. SeaBIOS), in
+          addition to UEFI. Adds FreeBSD's cdboot as a second El Torito
+          boot entry, and the BIOS loader in /boot.
+        '';
+      };
+
       compressImage = mkOption {
         default = false;
         type = types.bool;
@@ -169,7 +195,9 @@ in
       compressImage = cfg.compressImage;
       inherit (pkgs) zstd;
 
-      # EFI boot configuration
+      # BIOS (El Torito, no emulation) and EFI boot configuration
+      bootable = cfg.biosBootable;
+      bootImage = "/boot/cdboot";
       efiBootable = true;
       efiBootImage = "/boot/efi.img";
 
