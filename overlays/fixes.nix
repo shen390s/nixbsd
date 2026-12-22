@@ -6,8 +6,86 @@ let
   # ISO). Cross builds from Linux skip checks anyway, so overrides gated on
   # this leave cross-built store paths, and the binary cache, untouched.
   nativeFreeBSD = prev.stdenv.buildPlatform.isFreeBSD && prev.stdenv.hostPlatform.isFreeBSD;
+
+  # Cross-compiling for FreeBSD from Linux: FreeBSD binaries cannot run on
+  # the build machine (no emulator), so GObject introspection and gtk-doc,
+  # which run freshly built target binaries, cannot be generated.
+  crossNoEmulator =
+    prev.stdenv.hostPlatform.isFreeBSD
+    && !(prev.stdenv.buildPlatform.canExecute prev.stdenv.hostPlatform)
+    && !(prev.stdenv.hostPlatform.emulatorAvailable prev.buildPackages);
+
+  # Rebuild a package that forces introspection on (nixpkgs usually turns
+  # it off itself when no emulator exists) without introspection and API
+  # docs. `flags` are the package's own meson options for that.
+  withoutIntrospection =
+    flags: pkg:
+    pkg.overrideAttrs (old: {
+      nativeBuildInputs = builtins.filter (
+        d:
+        let
+          n = lib.getName d;
+        in
+        !(lib.hasPrefix "gobject-introspection" n || n == "mesonEmulatorHook" || n == "gtk-doc")
+      ) (old.nativeBuildInputs or [ ]);
+      mesonFlags =
+        builtins.filter (
+          f: !(lib.hasInfix "introspection" f || lib.hasInfix "gtk_doc" f || lib.hasInfix "gtk-doc" f)
+        ) (old.mesonFlags or [ ])
+        ++ flags;
+      # Keep the devdoc output, now empty, so references to it still work.
+      postInstall =
+        (old.postInstall or "")
+        + lib.optionalString (builtins.elem "devdoc" (old.outputs or [ ])) ''
+          mkdir -p "$devdoc"
+        '';
+    });
+
+  # Packages in the graphical (Xfce) closure that force introspection on.
+  noIntrospectionPkgs = {
+    libwnck = [
+      "-Dintrospection=disabled"
+      "-Dgtk_doc=false"
+    ];
+  };
 in
-{
+lib.mapAttrs (
+  name: flags: if crossNoEmulator then withoutIntrospection flags prev.${name} else prev.${name}
+) noIntrospectionPkgs
+// {
+  # ristretto's postInstall only builds an extra gdk-pixbuf loader cache
+  # (HEIF/JXL/WebP), which runs gdk-pixbuf-query-loaders from the target.
+  # Skip it when that cannot run; ristretto keeps the standard loaders.
+  ristretto =
+    if crossNoEmulator then prev.ristretto.overrideAttrs { postInstall = ""; } else prev.ristretto;
+
+  # xfce4-settings only reads xapp's org.x.apps.portal GSettings schema at
+  # runtime, and only if present. xapp pulls in pygobject, which needs a
+  # gobject-introspection that cannot be cross-built without an emulator.
+  # colord (via argyllcms) cannot be cross-built either; it is optional.
+  xfce4-settings =
+    if crossNoEmulator then
+      (prev.xfce4-settings.override { withColord = false; }).overrideAttrs (old: {
+        buildInputs = builtins.filter (d: lib.getName d != "xapp") (old.buildInputs or [ ]);
+      })
+    else
+      prev.xfce4-settings;
+
+  # Many packages add mesonEmulatorHook whenever they cross-compile, even
+  # when they do not need to run target binaries (introspection already off).
+  # Without an emulator for FreeBSD the hook fails to evaluate, so make it a
+  # no-op there; meson then just does not run target binaries. The hook is
+  # taken from the build package set, so check its *target* platform.
+  mesonEmulatorHook =
+    if
+      prev.stdenv.targetPlatform.isFreeBSD
+      && !(prev.stdenv.hostPlatform.canExecute prev.stdenv.targetPlatform)
+      && !(prev.stdenv.targetPlatform.emulatorAvailable prev)
+    then
+      prev.makeSetupHook { name = "mesonEmulatorHook"; } (prev.writeText "no-emulator-hook.sh" "")
+    else
+      prev.mesonEmulatorHook;
+
   # SQLite's doCheck runs the "devtest" target which executes tests via Tcl.
   # These tests fail on FreeBSD (test infrastructure issues) and also when
   # cross-compiling (can't run target binaries on build host).
@@ -15,11 +93,6 @@ in
     doCheck = false;
   });
 
-  # tzdata's "now.ck" check fails once the build date is past a recorded
-  # transition ("zones America/Phoenix and America/Vancouver identical from
-  # now on"). Cross builds never run checks, so only disable them for native
-  # FreeBSD builds; this keeps cross-built store paths (and the binary
-  # cache) unchanged.
   # nixpkgs enables ibus on every non-Darwin Unix but dbus only on Linux,
   # and SDL3 asserts ibus -> dbus, so on FreeBSD it fails to evaluate
   # (pulled in by e.g. immich -> jellyfin-ffmpeg -> sdl2-compat).
@@ -56,6 +129,11 @@ in
     }
   );
 
+  # tzdata's "now.ck" check fails once the build date is past a recorded
+  # transition ("zones America/Phoenix and America/Vancouver identical from
+  # now on"). Cross builds never run checks, so only disable them for native
+  # FreeBSD builds; this keeps cross-built store paths (and the binary
+  # cache) unchanged.
   tzdata = if nativeFreeBSD then prev.tzdata.overrideAttrs { doCheck = false; } else prev.tzdata;
 
   # chardet's test suite has a test with a 60s pytest-timeout that fails

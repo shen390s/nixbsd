@@ -36,7 +36,9 @@ in
 
       enableScreensaver = mkOption {
         type = types.bool;
-        default = true;
+        # xfce4-screensaver links against systemd and Linux-PAM (and its
+        # configuration tool needs pygobject), so it cannot work on BSD.
+        default = false;
         description = "Enable the XFCE screensaver.";
       };
     };
