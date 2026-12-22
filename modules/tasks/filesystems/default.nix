@@ -331,7 +331,9 @@ in
         }
       ];
 
-    fileSystems."/".neededForBoot = true;
+    # A jail's root is provided by the host; declaring it here would add a
+    # "/" entry with no device and break the jail's fstab.
+    fileSystems."/" = mkIf (!config.boot.isJail) { neededForBoot = true; };
 
     # Export for use in other modules
     system.build.fileSystems = fileSystems;

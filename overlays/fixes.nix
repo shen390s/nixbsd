@@ -20,6 +20,27 @@ in
   # now on"). Cross builds never run checks, so only disable them for native
   # FreeBSD builds; this keeps cross-built store paths (and the binary
   # cache) unchanged.
+  # nixpkgs enables ibus on every non-Darwin Unix but dbus only on Linux,
+  # and SDL3 asserts ibus -> dbus, so on FreeBSD it fails to evaluate
+  # (pulled in by e.g. immich -> jellyfin-ffmpeg -> sdl2-compat).
+  # (`prev.sdl3.override` cannot be used: reaching `.override` already
+  # evaluates the failing assertion, so call the package file directly.)
+  sdl3 =
+    if prev.stdenv.hostPlatform.isFreeBSD then
+      final.callPackage (prev.path + "/pkgs/by-name/sd/sdl3/package.nix") { ibusSupport = false; }
+    else
+      prev.sdl3;
+
+  # nixpkgs' openbsd stand lists ./cmd-buff-size.patch, which is missing
+  # from this nixpkgs revision; keep only the patches that exist.
+  openbsd = prev.openbsd.overrideScope (
+    ofinal: oprev: {
+      stand = oprev.stand.overrideAttrs (old: {
+        patches = builtins.filter builtins.pathExists (old.patches or [ ]);
+      });
+    }
+  );
+
   tzdata = if nativeFreeBSD then prev.tzdata.overrideAttrs { doCheck = false; } else prev.tzdata;
 
   # chardet's test suite has a test with a 60s pytest-timeout that fails
