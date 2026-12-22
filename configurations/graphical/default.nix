@@ -7,6 +7,9 @@
   # Intel kmod firmware is unfree, allow all unfree firmware
   nixpkgs.config.allowUnfreePredicate =
     pkg: ((pkg.meta or { }).sourceProvenance or [ ]) == [ lib.sourceTypes.binaryFirmware ];
+  # nixpkgs marks Xfce (xfce4-session, exo, xfwm4, ...) Linux-only; this
+  # configuration runs it on FreeBSD on purpose.
+  nixpkgs.config.allowUnsupportedSystem = true;
 
   #programs.sway.enable = true;
 

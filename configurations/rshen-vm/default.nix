@@ -5,7 +5,7 @@
 # nixos-generate-config wrote to /mnt/etc/nixos on the VM.
 #
 # Build: nix build .#images.freebsd-x86_64.rshen-vm.toplevel
-{ lib, nixbsdSource, _nixbsdNixpkgsPath, ... }:
+{ config, lib, nixbsdSource, _nixbsdNixpkgsPath, ... }:
 {
   imports = [ ./configuration.nix ];
 
@@ -15,4 +15,8 @@
 
   # Let nixos-rebuild on the installed system find <nixbsd> and <nixpkgs>.
   environment.sessionVariables.NIX_PATH = "nixbsd=${nixbsdSource}:nixpkgs=${_nixbsdNixpkgsPath}";
+
+  # The `vm` output (CI's hydraJobs) needs a disk image; without one the
+  # VM's root is tmpfs, which the boot loader cannot use.
+  virtualisation.vmVariant.virtualisation.diskImage = "./${config.system.name}.qcow2";
 }
