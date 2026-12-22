@@ -55,6 +55,7 @@ mkDerivation {
   hardeningDisable = [
     "stackprotector"
     "fortify"
+
   ];
 
   preBuild = ''
@@ -71,9 +72,22 @@ mkDerivation {
     # big with this compiler. It is only needed for MBR+bsdlabel disks;
     # GPT disks use gptboot and CDs use cdboot/isoboot.
     sed -i -e 's/boot0sio boot2 cdboot/boot0sio cdboot/' $BSDSRCDIR/stand/i386/Makefile
+    # The BTX startup code zeroes [_edata, _end) as BSS. lld places orphan
+    # sections such as the loader's command table (set_Xcommand_set) after
+    # .data but past the `_edata = .` assignment, so they were wiped at
+    # startup and every loader command was "unknown". Define _edata at the
+    # start of .bss instead, after any such sections.
+    sed -i \
+      -e 's|^  _edata = \.; PROVIDE (edata = \.);$||' \
+      -e 's|^  \.bss : { \*(\.bss \.bss\.\*) }$|  .bss : { _edata = .; PROVIDE (edata = .); *(.bss .bss.*) }|' \
+      $BSDSRCDIR/stand/i386/boot.ldscript
+    grep -q '_edata = .; PROVIDE (edata = .); \*(.bss' $BSDSRCDIR/stand/i386/boot.ldscript
   '';
 
   postInstall = ''
+    # Keep the ELF of the loader for inspection (symbols, linker sets).
+    mkdir -p $out/lib/debug
+    cp loader_lua/loader_lua.sym $out/lib/debug/ 2>/dev/null || true
     mkdir -p $out/bin/lua
     cp $BSDSRCDIR/stand/lua/*.lua $out/bin/lua
     cp -r $BSDSRCDIR/stand/defaults $out/bin/defaults
