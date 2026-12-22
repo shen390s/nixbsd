@@ -26,7 +26,6 @@
   environment.systemPackages = [
     pkgs.openbsd.kdump
     pkgs.openbsd.ktrace
-    pkgs.neofetch
   ];
 
   virtualisation.vmVariant.virtualisation.diskImage = "./${config.system.name}.qcow2";

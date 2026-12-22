@@ -16,7 +16,9 @@ in
 {
   options.services.devd = {
     enable = mkEnableOption "devd service" // {
-      default = true;
+      # devd is FreeBSD's device daemon; OpenBSD has none.
+      default = pkgs.stdenv.hostPlatform.isFreeBSD;
+      defaultText = lib.literalExpression "pkgs.stdenv.hostPlatform.isFreeBSD";
     };
   };
 

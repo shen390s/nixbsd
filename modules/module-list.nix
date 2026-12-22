@@ -46,6 +46,7 @@ in
   ./config/terminfo.nix
   ./config/time.nix
   ./config/user-class.nix
+  ./virtualisation/is-jail.nix
   ./config/users-groups.nix
   ./hardware/opengl.nix
   ./installer/tools/tools.nix
@@ -56,8 +57,6 @@ in
   ./misc/man-db.nix
   ./misc/nix-overlay.nix
   ./misc/substituter.nix
-  ./programs/passwd.nix
-  ./programs/su.nix
   ./programs/ssh.nix
   ./programs/tmux.nix # both
   "${extPath}/programs/tmux.nix" # both
