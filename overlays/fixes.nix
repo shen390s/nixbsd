@@ -53,6 +53,18 @@ lib.mapAttrs (
   name: flags: if crossNoEmulator then withoutIntrospection flags prev.${name} else prev.${name}
 ) noIntrospectionPkgs
 // {
+  # nixpkgs applies a FreeBSD ports patch (patch-_assert) to lerc on
+  # FreeBSD, but lerc 4.1.1 already contains the change, so patch fails
+  # with "Reversed (or previously applied) patch detected". Drop it.
+  lerc =
+    if prev.stdenv.hostPlatform.isFreeBSD then
+      prev.lerc.overrideAttrs {
+        patches = [ ];
+        prePatch = "";
+      }
+    else
+      prev.lerc;
+
   # ristretto's postInstall only builds an extra gdk-pixbuf loader cache
   # (HEIF/JXL/WebP), which runs gdk-pixbuf-query-loaders from the target.
   # Skip it when that cannot run; ristretto keeps the standard loaders.
