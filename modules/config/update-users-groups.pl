@@ -7,11 +7,13 @@ use JSON;
 use Time::Piece;
 
 # Keep track of deleted uids and gids.
+# The state files are read only when non-empty (-s): a crash right after
+# they were written can leave them empty, which is not valid JSON.
 my $uidMapFile = "/var/lib/nixos/uid-map";
-my $uidMap = -e $uidMapFile ? decode_json(read_file($uidMapFile)) : {};
+my $uidMap = -s $uidMapFile ? decode_json(read_file($uidMapFile)) : {};
 
 my $gidMapFile = "/var/lib/nixos/gid-map";
-my $gidMap = -e $gidMapFile ? decode_json(read_file($gidMapFile)) : {};
+my $gidMap = -s $gidMapFile ? decode_json(read_file($gidMapFile)) : {};
 
 my $is_dry = ($ENV{'NIXOS_ACTION'} // "") eq "dry-activate";
 GetOptions("dry-activate" => \$is_dry);
@@ -133,12 +135,12 @@ my %usersCur = -f "/etc/master.passwd" ? map { parseUser } read_file("/etc/maste
 # current spec.
 my $declGroupsFile = "/var/lib/nixos/declarative-groups";
 my %declGroups;
-$declGroups{$_} = 1 foreach split / /, -e $declGroupsFile ? read_file($declGroupsFile, { binmode => ":utf8" }) : "";
+$declGroups{$_} = 1 foreach split / /, -s $declGroupsFile ? read_file($declGroupsFile, { binmode => ":utf8" }) : "";
 
 # Idem for the users.
 my $declUsersFile = "/var/lib/nixos/declarative-users";
 my %declUsers;
-$declUsers{$_} = 1 foreach split / /, -e $declUsersFile ? read_file($declUsersFile, { binmode => ":utf8" }) : "";
+$declUsers{$_} = 1 foreach split / /, -s $declUsersFile ? read_file($declUsersFile, { binmode => ":utf8" }) : "";
 
 
 # Generate a new /etc/group containing the declared groups.
@@ -308,7 +310,7 @@ system("pwd_mkdb", "-p", "/etc/master.passwd") unless $is_dry;
 # Rewrite /etc/subuid & /etc/subgid to include default container mappings
 
 my $subUidMapFile = "/var/lib/nixos/auto-subuid-map";
-my $subUidMap = -e $subUidMapFile ? decode_json(read_file($subUidMapFile)) : {};
+my $subUidMap = -s $subUidMapFile ? decode_json(read_file($subUidMapFile)) : {};
 
 my (%subUidsUsed, %subUidsPrevUsed);
 
