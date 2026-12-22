@@ -31,13 +31,28 @@ in
     else
       prev.sdl3;
 
-  # nixpkgs' openbsd stand lists ./cmd-buff-size.patch, which is missing
-  # from this nixpkgs revision; keep only the patches that exist.
   openbsd = prev.openbsd.overrideScope (
     ofinal: oprev: {
+      # nixpkgs' stand lists ./cmd-buff-size.patch, but the file sits one
+      # directory up (pkgs/cmd-buff-size.patch). Use it from there.
       stand = oprev.stand.overrideAttrs (old: {
-        patches = builtins.filter builtins.pathExists (old.patches or [ ]);
+        patches = map (
+          p:
+          if builtins.pathExists p then
+            p
+          else
+            let
+              up = dirOf (dirOf p) + "/${baseNameOf p}";
+            in
+            if builtins.pathExists up then up else p
+        ) (old.patches or [ ]);
       });
+
+      # /sbin/init, used as the OpenBSD init of NixBSD systems; nixpkgs has
+      # no package for it.
+      init = ofinal.mkDerivation {
+        path = "sbin/init";
+      };
     }
   );
 
