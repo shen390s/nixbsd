@@ -164,7 +164,14 @@
         }
       );
 
-      formatter = forAllSystems (system: (makePkgs system).nixfmt-tree);
+      # nixfmt-tree needs GHC, which nixpkgs cannot bootstrap on every
+      # flake-exposed system (e.g. armv6l-linux); nixpkgs 26.11 also dropped
+      # x86_64-darwin.
+      formatter = lib.genAttrs [
+        "x86_64-linux"
+        "aarch64-linux"
+        "aarch64-darwin"
+      ] (system: (makePkgs system).nixfmt-tree);
 
       hydraJobs = lib.mapAttrs (
         name: attrs:

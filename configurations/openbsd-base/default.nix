@@ -6,6 +6,9 @@
 }:
 {
   nixpkgs.hostPlatform = "x86_64-openbsd";
+  # nixpkgs has no native OpenBSD toolchain (stdenv.cc.libc is null), so
+  # OpenBSD systems can only be cross-compiled, here from x86_64-linux.
+  nixpkgs.buildPlatform = lib.mkDefault "x86_64-linux";
   nixpkgs.overlays = [
     (import ../../overlays/nix-patches.nix)
   ];
