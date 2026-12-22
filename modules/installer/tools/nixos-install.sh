@@ -252,19 +252,29 @@ if [[ -z $system ]]; then
         # The chroot store flags only make sense inside the chroot.
         evalStoreFlags=()
         [[ ${#chrootFlags[@]} -ne 0 ]] || evalStoreFlags=("${storeFlags[@]}")
+        # One evaluation, with a default for configurations without
+        # builders, so that any error here is a real one and is shown
+        # instead of silently installing without the builders.
+        builderExpr='c: builtins.toJSON {
+            machines = c.environment.etc."nix/machines".text or "";
+            useSubst = c.nix.settings.builders-use-substitutes or false;
+        }'
+        builderErr="$tmpdir/builders.err"
         if [[ -z $flake ]]; then
-            machines="$(nix-instantiate --eval --json "${evalStoreFlags[@]}" "${extraBuildFlags[@]}" \
-                '<nixbsd/nixos>' -I "nixos-config=$NIXOS_CONFIG" \
-                -A 'config.environment.etc."nix/machines".text' 2>/dev/null | jq -r . || true)"
-            useSubst="$(nix-instantiate --eval --json "${evalStoreFlags[@]}" "${extraBuildFlags[@]}" \
-                '<nixbsd/nixos>' -I "nixos-config=$NIXOS_CONFIG" \
-                -A 'config.nix.settings.builders-use-substitutes' 2>/dev/null || true)"
+            builderInfo="$(nix-instantiate --eval --strict --json "${evalStoreFlags[@]}" "${extraBuildFlags[@]}" \
+                -I "nixos-config=$NIXOS_CONFIG" \
+                --expr "($builderExpr) (import <nixbsd/nixos> {}).config" 2>"$builderErr" | jq -r .)" || builderInfo=""
         else
-            machines="$(nix "${flakeFlags[@]}" eval --raw "${evalStoreFlags[@]}" "${lockFlags[@]}" \
-                "$flake#$flakeAttr.config.environment.etc.\"nix/machines\".text" 2>/dev/null || true)"
-            useSubst="$(nix "${flakeFlags[@]}" eval --json "${evalStoreFlags[@]}" "${lockFlags[@]}" \
-                "$flake#$flakeAttr.config.nix.settings.builders-use-substitutes" 2>/dev/null || true)"
+            builderInfo="$(nix "${flakeFlags[@]}" eval --raw "${evalStoreFlags[@]}" "${lockFlags[@]}" \
+                "$flake#$flakeAttr.config" --apply "$builderExpr" 2>"$builderErr")" || builderInfo=""
         fi
+        if [[ -z "$builderInfo" ]]; then
+            echo "warning: could not read remote builders (nix.buildMachines) from the configuration:" >&2
+            sed 's/^/  /' "$builderErr" >&2
+            echo "  Installing without them; a configuration that cross-compiles will fail." >&2
+        fi
+        machines="$(printf '%s' "$builderInfo" | jq -r '.machines // ""' 2>/dev/null || true)"
+        useSubst="$(printf '%s' "$builderInfo" | jq -r '.useSubst // false' 2>/dev/null || true)"
         if [[ -n "${machines//[[:space:]]/}" ]]; then
             machinesFile="$tmpdir/machines"
             printf '%s\n' "$machines" > "$machinesFile"
@@ -315,7 +325,11 @@ if [[ -z $system ]]; then
             [[ ${#chrootFlags[@]} -eq 0 ]] || builderFile="${machinesFile#"$mountPoint"}"
             extraBuildFlags+=(--option builders "@$builderFile")
             [[ "$useSubst" == false ]] || extraBuildFlags+=(--option builders-use-substitutes true)
+        elif [[ -n "$builderInfo" ]]; then
+            echo "no remote builders configured; building on this machine."
         fi
+    else
+        echo "using remote builders given on the command line."
     fi
 
     outLink="$tmpdir/system"
