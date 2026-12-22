@@ -270,14 +270,45 @@ if [[ -z $system ]]; then
             printf '%s\n' "$machines" > "$machinesFile"
             echo "using remote builders from the configuration:"
             sed 's/^/  /' "$machinesFile"
+            # Check every builder before building. When nix cannot reach a
+            # builder it silently drops it and then reports every derivation
+            # for that platform as "platform mismatch", hiding the real cause.
             # Fields: URI systems ssh-key ...; the key must exist here, in the
             # live system, since this process makes the SSH connections.
-            while read -r _uri _systems key _rest; do
-                if [[ -n "$key" && "$key" != - && ! -r "$key" ]]; then
-                    echo "warning: SSH key $key for builder $_uri is missing on this system;" >&2
-                    echo "         copy it here before installing, or builds will fail." >&2
+            # Set NIXOS_INSTALL_SKIP_BUILDER_CHECK=1 to skip.
+            if [[ -z "${NIXOS_INSTALL_SKIP_BUILDER_CHECK:-}" ]]; then
+                builderErrors=0
+                while read -r uri _systems key _rest; do
+                    [[ -n "$uri" && "$uri" != \#* ]] || continue
+                    storeUri="$uri"
+                    if [[ -n "$key" && "$key" != - ]]; then
+                        if [[ ! -r "$key" ]]; then
+                            echo "error: SSH key $key for builder $uri is missing on this system." >&2
+                            echo "       Copy it there (readable by root) before installing." >&2
+                            builderErrors=$((builderErrors + 1))
+                            continue
+                        fi
+                        [[ "$storeUri" == *\?* ]] && storeUri="$storeUri&ssh-key=$key" || storeUri="$storeUri?ssh-key=$key"
+                    fi
+                    echo "checking builder $uri..."
+                    # BatchMode: fail instead of prompting for a password or an
+                    # unknown host key, as the build itself would.
+                    if ! out="$(NIX_SSHOPTS="${NIX_SSHOPTS:-} -o BatchMode=yes -o ConnectTimeout=15" \
+                            nix --extra-experimental-features nix-command store info \
+                            --store "$storeUri" 2>&1)"; then
+                        echo "error: cannot reach builder $uri:" >&2
+                        printf '%s\n' "$out" | sed 's/^/  /' >&2
+                        echo "       Check the key, and accept the host key once as root:" >&2
+                        echo "         ssh${key:+ -i $key} ${uri#*://} true" >&2
+                        builderErrors=$((builderErrors + 1))
+                    fi
+                done < "$machinesFile"
+                if [[ $builderErrors -gt 0 ]]; then
+                    echo "error: $builderErrors remote builder(s) unusable; not installing." >&2
+                    echo "       (Set NIXOS_INSTALL_SKIP_BUILDER_CHECK=1 to try anyway.)" >&2
+                    exit 1
                 fi
-            done < "$machinesFile"
+            fi
             # Inside the chroot (non-FreeBSD hosts) the file is seen without
             # the mount point prefix.
             builderFile="$machinesFile"
