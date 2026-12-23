@@ -27,8 +27,8 @@ jobs:
           # annotations by everyone.
           set -o pipefail
           if ! nix flake check --no-build --all-systems --accept-flake-config --show-trace 2>&1 | tee /tmp/flake-check.log; then
-            msg=$(grep -E 'error:|while checking|while evaluating derivation' /tmp/flake-check.log \
-                  | grep -v 'evaluation warning' | head -n 25 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            msg=$(grep -v -e 'evaluation warning' -e '^warning:' -e '^checking ' /tmp/flake-check.log \
+                  | tail -n 80 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
             echo "::error title=nix flake check failed::${msg}"
             exit 1
           fi
