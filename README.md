@@ -32,8 +32,23 @@ so are included as [patches](https://github.com/rhelmot/nixpkgs/tree/freebsd-sta
 The easiest way to test module changes is to build a virtual machine from Linux.
 
 You can build sample configurations (directories in [configurations](configurations))
-easily with the flake output `.#<configName>.<outputName>`.
+easily with the flake output `.#<configName>.<outputName>`
+(the same as `.#packages.<buildSystem>.<configName>.<outputName>`), or by target platform with
+`.#images.<platform>.<configName>.<outputName>`, e.g. `.#images.freebsd-x86_64.iso.isoImage`.
 The `base` configuration provides a simple starting point with a user account and default services.
+
+| Configuration | What it is |
+| --- | --- |
+| `base` | Minimal FreeBSD system with sshd, root and a `bestie` user |
+| `extra` | `base` plus flakes and common tools |
+| `iso` | Live/installer ISO (`isoImage`) |
+| `graphical` | Xfce desktop with LightDM |
+| `freebsd-jails` | Host running an immich jail |
+| `freebsd-netboot` | `extra` with the VM's Nix store and `/boot` mounted over the network |
+| `linux` | `extra` with Linux binary compatibility (`boot.linux.enable`) |
+| `modular-test` | Test configuration for modular services |
+| `rshen-vm` | Example of a real machine's configuration, cross-built and installed with `nixos-install --system` |
+| `openbsd-base`, `openbsd-nginx` | OpenBSD targets (see [Status](#status)) |
 
 All outputs from `system.build` are available, plus a few more. When developing you may want:
 
@@ -45,17 +60,56 @@ All outputs from `system.build` are available, plus a few more. When developing 
 
 The `closureInfo` and `vmClosureInfo` outputs include metadata about the [build closure](https://zero-to-nix.com/concepts/closures), including a list of all packages. Keeping a copy of this around will prevent nix from garbage-collecting all of your builds.
 
-### Subtituter
-There is a substituter (binary cache) in the flake.
-If Artemis remembers, this should contain everything in `.#base.vmClosureInfo` and
-could save you a few hours.
+### Substituter
+The flake's `nixConfig` adds a binary cache, `https://attic.shenrs.eu/nixbsd`
+(key `nixbsd:j34fk3lP+zyZ+9cg78U10fx5cenTTZvEDhixxTzMbXE=`). It holds cross-built
+FreeBSD packages, the ISO and `base` closures, and the build-time closure CI needs for the manual,
+so it can save you hours. Accept it with `--accept-flake-config`.
 
-Note, however, that trusted substituters can maliciously modify outputs, so only use it if you trust Artemis.
+Installed systems and the ISO use the same cache through the
+`nixbsd.extraSubstituters` / `nixbsd.extraTrustedPublicKeys` options
+([modules/misc/substituter.nix](modules/misc/substituter.nix)), with the older
+`attic.mildlyfunctional.gay` cache as a fallback; its certificate currently does not match its
+hostname, so expect harmless SSL warnings from it.
+
+Store paths only match the cache when built the same way: a system cross-compiled from
+`x86_64-linux` hits it, a native build on FreeBSD does not.
+
+Note, however, that trusted substituters can maliciously modify outputs, so only use a cache you trust.
 
 ### Tips
 * Building `vmImageRunner` for a minimal configuration can take over 8 hours on a fast machine, so keeping around `vmClosureInfo` is highly recommended. Just `base.vmClosureInfo` takes over 30GiB though, so you may want to delete it if you're low on space.
 * Some package checks may fail intermittently under heavy load. If that happens you may want to build with `--max-jobs 4` or lower so fewer packages are competing for the CPU at the same time.
 * To see what is happening, you might want to use [nix-output-monitor](https://github.com/maralorn/nix-output-monitor). For flake commands you can replace `nix` with `nom` to use it.
+
+## Installing
+See the [installation guide](doc/manual/installation/installation.md) for details. In short:
+
+* Build the live ISO with `nix build .#images.freebsd-x86_64.iso.isoImage`
+  (`result` is the ISO file). It boots on both UEFI and legacy BIOS (e.g. SeaBIOS);
+  `isoImage.biosBootable = false` makes it UEFI-only.
+* In the live system (root password `nixbsd`), `nixbsd-install-to-disk /dev/<disk>` partitions the
+  disk (GPT, ESP + UFS) and installs the prebuilt `base` system from the binary cache, so nothing is
+  compiled. `--edit` or `--config FILE` installs your own `configuration.nix` instead.
+* A configuration built *in* the live system is a native FreeBSD build: thousands of derivations,
+  several GB of RAM and hours. To avoid that, cross-compile on Linux, either:
+  * build your configuration on a Linux machine (see `configurations/rshen-vm`), push it to a cache,
+    and run `nixos-install --root /mnt --system <path>`; or
+  * set `nixpkgs.buildPlatform = "x86_64-linux"` and a Linux `nix.buildMachines` entry in
+    `configuration.nix` (templates are in the file `nixos-generate-config` writes).
+    `nixos-install` picks up the builders from the configuration and checks them before building;
+    the builder's SSH key must exist in the live system at the configured `sshKey` path.
+
+## Status
+* FreeBSD (x86_64): the ISO, `base` and installed systems build and boot in QEMU (UEFI and
+  SeaBIOS) and in Proxmox (UEFI).
+* `graphical` (Xfce) evaluates when cross-compiled, and its GTK stack builds; the full desktop
+  closure has not been built and tested yet.
+* OpenBSD: configurations evaluate, but nixpkgs' OpenBSD cross toolchain currently fails to build
+  (`libunwind-static`: `undefined symbol: _DYNAMIC`).
+* CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `nix flake check`, builds the
+  installer tools and the manual, and evaluates the ISO. On failure, the flake check error is
+  shown as an annotation on the job.
 
 ## Contributing
 We'd be happy to review any pull requests! If you have any problems please open an issue on this repo, we're using this issue tracker for nix and nixpkgs issues as well.
