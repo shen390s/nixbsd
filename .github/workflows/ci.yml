@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [ develop, main ]
 
+# A new push to the same branch cancels the runs it supersedes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   eval-check:
     name: Evaluate configurations
@@ -17,8 +22,8 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            extra-substituters = https://attic.mildlyfunctional.gay/nixbsd
-            extra-trusted-public-keys = nixbsd:gwcQlsUONBLrrGCOdEboIAeFq9eLaDqfhfXmHZs1mgc=
+            extra-substituters = https://attic.shenrs.eu/nixbsd
+            extra-trusted-public-keys = nixbsd:j34fk3lP+zyZ+9cg78U10fx5cenTTZvEDhixxTzMbXE=
 
       - name: Check flake evaluates
         run: |
@@ -72,8 +77,8 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            extra-substituters = https://attic.mildlyfunctional.gay/nixbsd
-            extra-trusted-public-keys = nixbsd:gwcQlsUONBLrrGCOdEboIAeFq9eLaDqfhfXmHZs1mgc=
+            extra-substituters = https://attic.shenrs.eu/nixbsd
+            extra-trusted-public-keys = nixbsd:j34fk3lP+zyZ+9cg78U10fx5cenTTZvEDhixxTzMbXE=
 
       - name: Build installer tools (native Linux)
         run: nix build .#packages.x86_64-linux.tools --print-build-logs
@@ -105,8 +110,8 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            extra-substituters = https://attic.mildlyfunctional.gay/nixbsd
-            extra-trusted-public-keys = nixbsd:gwcQlsUONBLrrGCOdEboIAeFq9eLaDqfhfXmHZs1mgc=
+            extra-substituters = https://attic.shenrs.eu/nixbsd
+            extra-trusted-public-keys = nixbsd:j34fk3lP+zyZ+9cg78U10fx5cenTTZvEDhixxTzMbXE=
 
       - name: Evaluate ISO image derivation
         run: |
@@ -124,8 +129,8 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            extra-substituters = https://attic.mildlyfunctional.gay/nixbsd
-            extra-trusted-public-keys = nixbsd:gwcQlsUONBLrrGCOdEboIAeFq9eLaDqfhfXmHZs1mgc=
+            extra-substituters = https://attic.shenrs.eu/nixbsd
+            extra-trusted-public-keys = nixbsd:j34fk3lP+zyZ+9cg78U10fx5cenTTZvEDhixxTzMbXE=
 
       - name: Build manual
         run: |
