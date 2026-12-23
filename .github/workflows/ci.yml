@@ -21,7 +21,17 @@ jobs:
             extra-trusted-public-keys = nixbsd:gwcQlsUONBLrrGCOdEboIAeFq9eLaDqfhfXmHZs1mgc=
 
       - name: Check flake evaluates
-        run: nix flake check --no-build --all-systems --accept-flake-config
+        run: |
+          # Keep the output, and on failure repeat the error lines as an
+          # annotation: job logs are only readable by repository admins,
+          # annotations by everyone.
+          set -o pipefail
+          if ! nix flake check --no-build --all-systems --accept-flake-config --show-trace 2>&1 | tee /tmp/flake-check.log; then
+            msg=$(grep -E 'error:|while checking|while evaluating derivation' /tmp/flake-check.log \
+                  | grep -v 'evaluation warning' | head -n 25 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=nix flake check failed::${msg}"
+            exit 1
+          fi
 
       - name: Evaluate ISO configuration
         run: nix eval .#nixosConfigurations.iso.config.system.build.toplevel.drvPath
