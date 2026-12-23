@@ -15,7 +15,10 @@ let
     mapAttrsToList
     ;
 
-  portable-lib = import "${pkgs.path}/lib/services/lib.nix" { inherit lib; };
+  # `pkgs.path + ...` keeps a path value. Interpolating it ("${pkgs.path}")
+  # copies nixpkgs into the store again, and on a fresh store (CI) importing
+  # from that copy fails with "path ... is not valid".
+  portable-lib = import (pkgs.path + "/lib/services/lib.nix") { inherit lib; };
 
   dash =
     before: after:
