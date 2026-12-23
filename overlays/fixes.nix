@@ -21,13 +21,17 @@ let
   withoutIntrospection =
     flags: pkg:
     pkg.overrideAttrs (old: {
-      nativeBuildInputs = builtins.filter (
-        d:
-        let
-          n = lib.getName d;
-        in
-        !(lib.hasPrefix "gobject-introspection" n || n == "mesonEmulatorHook" || n == "gtk-doc")
-      ) (old.nativeBuildInputs or [ ]);
+      nativeBuildInputs =
+        builtins.filter (
+          d:
+          let
+            n = lib.getName d;
+          in
+          !(lib.hasPrefix "gobject-introspection" n || n == "mesonEmulatorHook" || n == "gtk-doc")
+        ) (old.nativeBuildInputs or [ ])
+        # gobject-introspection brought in the build machine's glib, whose
+        # glib-mkenums/glib-genmarshal these packages still need.
+        ++ [ prev.buildPackages.glib ];
       mesonFlags =
         builtins.filter (
           f: !(lib.hasInfix "introspection" f || lib.hasInfix "gtk_doc" f || lib.hasInfix "gtk-doc" f)
