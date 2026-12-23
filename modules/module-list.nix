@@ -1,43 +1,46 @@
 nixpkgsPath:
 let
-  extPath = "${nixpkgsPath}/nixos/modules";
+  # `+`, not "${nixpkgsPath}/...": when nixpkgsPath is a path value (a jail's
+  # `nixpkgs` option), interpolation copies nixpkgs into the store again,
+  # and loading modules from that copy fails on a fresh store.
+  extPath = nixpkgsPath + "/nixos/modules";
 in
 [
-  "${extPath}/config/nix-remote-build.nix"
-  "${extPath}/config/nix.nix"
-  "${extPath}/config/shells-environment.nix"
-  "${extPath}/config/system-environment.nix"
-  "${extPath}/config/vte.nix"
-  "${extPath}/config/qt.nix"
-  "${extPath}/misc/assertions.nix"
-  "${extPath}/misc/ids.nix"
-  "${extPath}/misc/mandoc.nix"
-  "${extPath}/misc/nixpkgs.nix"
-  "${extPath}/misc/version.nix"
-  "${extPath}/programs/bash/bash-completion.nix"
-  "${extPath}/programs/bash/bash.nix"
-  "${extPath}/programs/bash/ls-colors.nix"
-  "${extPath}/programs/direnv.nix"
-  "${extPath}/programs/environment.nix"
-  "${extPath}/programs/fish.nix"
-  "${extPath}/programs/xonsh.nix"
-  "${extPath}/programs/htop.nix"
-  "${extPath}/programs/git.nix"
-  "${extPath}/programs/less.nix"
-  "${extPath}/programs/nano.nix"
-  "${extPath}/programs/neovim.nix"
-  "${extPath}/programs/vim.nix"
-  "${extPath}/programs/xwayland.nix"
-  "${extPath}/programs/zsh/oh-my-zsh.nix"
-  "${extPath}/programs/zsh/zsh-autoenv.nix"
-  "${extPath}/programs/zsh/zsh-autosuggestions.nix"
-  "${extPath}/programs/zsh/zsh-syntax-highlighting.nix"
-  "${extPath}/programs/zsh/zsh.nix"
-  "${extPath}/security/ca.nix"
-  "${extPath}/system/activation/activatable-system.nix"
-  "${extPath}/system/activation/specialisation.nix"
-  "${extPath}/system/boot/loader/efi.nix"
-  "${extPath}/system/etc/etc.nix"
+  (extPath + "/config/nix-remote-build.nix")
+  (extPath + "/config/nix.nix")
+  (extPath + "/config/shells-environment.nix")
+  (extPath + "/config/system-environment.nix")
+  (extPath + "/config/vte.nix")
+  (extPath + "/config/qt.nix")
+  (extPath + "/misc/assertions.nix")
+  (extPath + "/misc/ids.nix")
+  (extPath + "/misc/mandoc.nix")
+  (extPath + "/misc/nixpkgs.nix")
+  (extPath + "/misc/version.nix")
+  (extPath + "/programs/bash/bash-completion.nix")
+  (extPath + "/programs/bash/bash.nix")
+  (extPath + "/programs/bash/ls-colors.nix")
+  (extPath + "/programs/direnv.nix")
+  (extPath + "/programs/environment.nix")
+  (extPath + "/programs/fish.nix")
+  (extPath + "/programs/xonsh.nix")
+  (extPath + "/programs/htop.nix")
+  (extPath + "/programs/git.nix")
+  (extPath + "/programs/less.nix")
+  (extPath + "/programs/nano.nix")
+  (extPath + "/programs/neovim.nix")
+  (extPath + "/programs/vim.nix")
+  (extPath + "/programs/xwayland.nix")
+  (extPath + "/programs/zsh/oh-my-zsh.nix")
+  (extPath + "/programs/zsh/zsh-autoenv.nix")
+  (extPath + "/programs/zsh/zsh-autosuggestions.nix")
+  (extPath + "/programs/zsh/zsh-syntax-highlighting.nix")
+  (extPath + "/programs/zsh/zsh.nix")
+  (extPath + "/security/ca.nix")
+  (extPath + "/system/activation/activatable-system.nix")
+  (extPath + "/system/activation/specialisation.nix")
+  (extPath + "/system/boot/loader/efi.nix")
+  (extPath + "/system/etc/etc.nix")
   ./nixos-compat.nix
   ./config/resolvconf.nix
   ./config/swap.nix
@@ -59,7 +62,7 @@ in
   ./misc/substituter.nix
   ./programs/ssh.nix
   ./programs/tmux.nix # both
-  "${extPath}/programs/tmux.nix" # both
+  (extPath + "/programs/tmux.nix") # both
   ./programs/wayland/sway.nix
   ./security/sudo.nix
   ./security/acme/default.nix
@@ -106,15 +109,15 @@ in
   ./services/system/dbus.nix
   ./programs/dconf.nix
   ./config/fonts/fontconfig.nix
-  "${extPath}/config/fonts/packages.nix"
-  "${extPath}/config/fonts/fontdir.nix"
-  "${extPath}/config/fonts/ghostscript.nix"
+  (extPath + "/config/fonts/packages.nix")
+  (extPath + "/config/fonts/fontdir.nix")
+  (extPath + "/config/fonts/ghostscript.nix")
   ./config/xdg/autostart.nix
-  "${extPath}/config/xdg/mime.nix" # both
+  (extPath + "/config/xdg/mime.nix") # both
   ./config/xdg/mime.nix # both
-  "${extPath}/config/xdg/icons.nix"
-  "${extPath}/config/xdg/menus.nix"
-  "${extPath}/config/xdg/portal.nix"
+  (extPath + "/config/xdg/icons.nix")
+  (extPath + "/config/xdg/menus.nix")
+  (extPath + "/config/xdg/portal.nix")
   ./services/x11/hardware/libinput.nix
   ./services/devd.nix
   ./services/desktops/seatd.nix
@@ -122,7 +125,7 @@ in
   ./services/x11/display-managers/lightdm.nix
   ./services/desktops/accountsservice.nix
   ./security/polkit.nix
-  "${extPath}/programs/xfconf.nix"
-  "${extPath}/programs/gdk-pixbuf.nix"
+  (extPath + "/programs/xfconf.nix")
+  (extPath + "/programs/gdk-pixbuf.nix")
   ./programs/thunar.nix
 ]

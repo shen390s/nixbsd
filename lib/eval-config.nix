@@ -22,7 +22,7 @@ evalConfigArgs@
   modulesLocation ? (builtins.unsafeGetAttrPos "modules" evalConfigArgs).file or null, # !!! See comment about check in lib/modules.nix
   check ? true,
   prefix ? [ ],
-  lib ? import "${nixpkgsPath}/lib",
+  lib ? import (nixpkgsPath + "/lib"),
   nixpkgsPath ? <nixpkgs>, # Not imported, we want the actual path to be passed in
   extraModules ?
     let
