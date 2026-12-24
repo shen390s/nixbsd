@@ -103,8 +103,11 @@ let
         # anything ever again ("couldn't resolve ..., giving up on
         # it"), so we silently lose time synchronisation. This also
         # applies to openntpd.
-        test -x /etc/rc.d/ntpd && /etc/rc.d/ntpd restart
-        test -x /etc/rc.d/chronyd && /etc/rc.d/chronyd restart
+        # Use if/then rather than `test -x … && …`: a missing service
+        # would leave the hook's exit status at 1, which dhcpcd logs as
+        # "exited with WEXITSTATUS 1".
+        if [ -x /etc/rc.d/ntpd ]; then /etc/rc.d/ntpd restart; fi
+        if [ -x /etc/rc.d/chronyd ]; then /etc/rc.d/chronyd restart; fi
     fi
 
     ${cfg.runHook}
