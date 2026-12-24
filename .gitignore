@@ -2,3 +2,6 @@ result*
 .gcroots
 *.fd
 *.qcow2
+.kiro/
+.vmtest/
+__pycache__/

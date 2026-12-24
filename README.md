@@ -110,6 +110,8 @@ See the [installation guide](doc/manual/installation/installation.md) for detail
 * CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `nix flake check`, builds the
   installer tools and the manual, and evaluates the ISO. On failure, the flake check error is
   shown as an annotation on the job.
+* Local QEMU boot and install tests, and a script to push builds to an Attic cache, are in
+  [tests/](tests/README.md) and [scripts/](scripts/).
 
 ## Contributing
 We'd be happy to review any pull requests! If you have any problems please open an issue on this repo, we're using this issue tracker for nix and nixpkgs issues as well.
