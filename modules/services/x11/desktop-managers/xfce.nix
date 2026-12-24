@@ -78,7 +78,9 @@ in
         libxfce4ui
 
         mousepad
-        parole
+        # parole is left out: its GStreamer plugins (good/bad/ugly) pull in
+        # many Linux-only or non-cross-buildable libraries (alsa-lib,
+        # a52dec, x265, gfortran, ...).
         ristretto
         xfce4-appfinder
         xfce4-notifyd
@@ -137,7 +139,9 @@ in
     # Enable helpful DBus services.
     #services.udisks2.enable = true;
     security.polkit.enable = true;
-    services.accounts-daemon.enable = true;
+    # AccountsService needs systemd or elogind, neither of which exists on
+    # BSD; Xfce and lightdm work without it.
+    #services.accounts-daemon.enable = true;
     #services.upower.enable = config.powerManagement.enable;
     #services.gnome.glib-networking.enable = true;
     #services.gvfs.enable = true;

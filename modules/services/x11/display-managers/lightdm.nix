@@ -226,8 +226,10 @@ in
     services.seatd.enable = true;
     services.dbus.packages = [ lightdm ];
 
-    # lightdm uses the accounts daemon to remember language/window-manager per user
-    services.accounts-daemon.enable = true;
+    # lightdm can use the accounts daemon to remember the language and
+    # session per user, but AccountsService needs systemd or elogind, which
+    # BSD lacks. Without it lightdm keeps that in its own state directory.
+    #services.accounts-daemon.enable = true;
 
     # Enable the accounts daemon to find lightdm's dbus interface
     environment.systemPackages = [ lightdm ];

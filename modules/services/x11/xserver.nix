@@ -736,7 +736,6 @@ in
         xorg.xinit
         pkgs.xterm
         pkgs.xdg-utils
-        xorg.xf86inputevdev.out # get evdev.4 man page
         pkgs.nixos-icons # needed for gnome and pantheon about dialog, nixos-manual and maybe more
       ] config.services.xserver.excludePackages
       ++ optional (elem "virtualbox" cfg.videoDrivers) xorg.xrefresh;
@@ -797,9 +796,10 @@ in
     ++ optional (cfg.autoRepeatInterval != null) "-arinterval ${toString cfg.autoRepeatInterval}"
     ++ optional cfg.terminateOnReset "-terminate";
 
+    # No xf86-input-evdev: it needs libudev, and libinput (enabled by
+    # default) or the mouse and keyboard drivers handle input on BSD.
     services.xserver.modules = concatLists (catAttrs "modules" cfg.drivers) ++ [
       xorg.xorgserver.out
-      xorg.xf86inputevdev.out
       xorg.xf86inputmouse.out
       xorg.xf86inputkeyboard.out
     ];
