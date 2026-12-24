@@ -103,8 +103,8 @@ See the [installation guide](doc/manual/installation/installation.md) for detail
 ## Status
 * FreeBSD (x86_64): the ISO, `base` and installed systems build and boot in QEMU (UEFI and
   SeaBIOS) and in Proxmox (UEFI).
-* `graphical` (Xfce) evaluates when cross-compiled, and its GTK stack builds; the full desktop
-  closure has not been built and tested yet.
+* `graphical` (Xfce with lightdm) cross-compiles in full; it has not been booted and tested yet.
+  Parole and AccountsService are left out on FreeBSD.
 * OpenBSD: configurations evaluate, but nixpkgs' OpenBSD cross toolchain currently fails to build
   (`libunwind-static`: `undefined symbol: _DYNAMIC`).
 * CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `nix flake check`, builds the
