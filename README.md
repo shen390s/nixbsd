@@ -3,6 +3,16 @@ NixBSD is an attempt to make a reproducible and declarable BSD, based on [NixOS]
 Although theoretically much of this work could be copied to build other BSDs,
 all work thus far has been focused on building a FreeBSD distribution.
 
+### Scope
+This repository targets the **FreeBSD base system on x86_64**: the kernel, world and boot loaders
+(UEFI and BIOS), the init/rc system, core services (networking, sshd, users, the Nix daemon, jails,
+netboot), and the ISO, installer and `nixos-rebuild`. These are what CI checks and the binary cache
+serves.
+
+Other nixpkgs packages are best effort. A package that does not build for FreeBSD is a nixpkgs
+(or upstream) porting problem, and fixes belong there rather than in this repository.
+The Xfce desktop and OpenBSD are kept as experimental configurations (see [Status](#status)).
+
 ## Structure
 NixBSD has three main components
 
@@ -42,13 +52,20 @@ The `base` configuration provides a simple starting point with a user account an
 | `base` | Minimal FreeBSD system with sshd, root and a `bestie` user |
 | `extra` | `base` plus flakes and common tools |
 | `iso` | Live/installer ISO (`isoImage`) |
-| `graphical` | Xfce desktop with LightDM |
 | `freebsd-jails` | Host running an immich jail |
 | `freebsd-netboot` | `extra` with the VM's Nix store and `/boot` mounted over the network |
 | `linux` | `extra` with Linux binary compatibility (`boot.linux.enable`) |
 | `modular-test` | Test configuration for modular services |
 | `rshen-vm` | Example of a real machine's configuration, cross-built and installed with `nixos-install --system` |
-| `openbsd-base`, `openbsd-nginx` | OpenBSD targets (see [Status](#status)) |
+
+Experimental configurations are in [configurations/experimental](configurations/experimental).
+They are only reachable through `.#images` (or `.#experimentalConfigurations`), and `nix flake check`,
+CI and `hydraJobs` leave them out:
+
+| Configuration | What it is |
+| --- | --- |
+| `graphical` | Xfce desktop with LightDM, e.g. `.#images.freebsd-x86_64.graphical.toplevel` |
+| `openbsd-base`, `openbsd-nginx` | OpenBSD targets, e.g. `.#images.openbsd-x86_64.openbsd-base.vm` |
 
 All outputs from `system.build` are available, plus a few more. When developing you may want:
 
@@ -103,13 +120,16 @@ See the [installation guide](doc/manual/installation/installation.md) for detail
 ## Status
 * FreeBSD (x86_64): the ISO, `base` and installed systems build and boot in QEMU (UEFI and
   SeaBIOS) and in Proxmox (UEFI).
-* `graphical` (Xfce with lightdm) cross-compiles in full; it has not been booted and tested yet.
-  Parole and AccountsService are left out on FreeBSD.
-* OpenBSD: configurations evaluate, but nixpkgs' OpenBSD cross toolchain currently fails to build
-  (`libunwind-static`: `undefined symbol: _DYNAMIC`).
 * CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `nix flake check`, builds the
   installer tools and the manual, and evaluates the ISO. On failure, the flake check error is
   shown as an annotation on the job.
+* Experimental, not checked by CI:
+  * `graphical` (Xfce with LightDM) cross-compiled in full in December 2026, but has not been
+    booted and tested. Parole and AccountsService are left out on FreeBSD. Its package fixes are in
+    [overlays/desktop.nix](overlays/desktop.nix), applied only to this configuration; most of them
+    belong in nixpkgs.
+  * OpenBSD: the system no longer evaluates (`expected a string but found null`), and nixpkgs'
+    OpenBSD cross toolchain fails to build (`libunwind-static`: `undefined symbol: _DYNAMIC`).
 * Local QEMU boot and install tests, and a script to push builds to an Attic cache, are in
   [tests/](tests/README.md) and [scripts/](scripts/).
 

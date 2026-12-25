@@ -1,6 +1,9 @@
 { pkgs, lib, ... }:
 {
-  imports = [ ../base/default.nix ];
+  imports = [ ../../base/default.nix ];
+
+  # Fixes for the desktop's nixpkgs packages; kept out of the base overlay.
+  nixpkgs.overlays = [ (import ../../../overlays/desktop.nix) ];
   environment.etc.machine-id.text = "53ce9ee8540445a49241d28f5ca77d52";
 
   hardware.opengl.enable = true;

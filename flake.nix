@@ -25,7 +25,17 @@
       makePkgs = system: import nixpkgs { inherit system; };
       forAllSystems = lib.genAttrs lib.systems.flakeExposed;
 
+      # Supported configurations are the FreeBSD base system and variants of
+      # it. Experimental ones (the Xfce desktop, OpenBSD) live under
+      # configurations/experimental: they are buildable through `images`
+      # and `experimentalConfigurations`, but `nix flake check`, CI and
+      # Hydra leave them out.
       configBase = ./configurations;
+      experimentalBase = configBase + "/experimental";
+      configDirs =
+        base:
+        lib.filterAttrs (name: type: type == "directory" && name != "experimental") (builtins.readDir base);
+      allConfigurations = self.nixosConfigurations // self.experimentalConfigurations;
       makeSystem =
         name: module:
         self.lib.nixbsdSystem {
@@ -76,7 +86,7 @@
       withPrebuiltSystem =
         buildPlatform: name:
         let
-          conf = self.nixosConfigurations.${name};
+          conf = allConfigurations.${name};
           base = makeImage buildPlatform self.nixosConfigurations.base;
         in
         if name == "iso" && self.nixosConfigurations ? base then
@@ -107,8 +117,13 @@
         );
 
       nixosConfigurations = lib.mapAttrs (name: _: makeSystem name (configBase + "/${name}")) (
-        builtins.readDir configBase
+        configDirs configBase
       );
+
+      # Not a standard flake output, so `nix flake check` does not evaluate it.
+      experimentalConfigurations = lib.mapAttrs (
+        name: _: makeSystem name (experimentalBase + "/${name}")
+      ) (configDirs experimentalBase);
 
       # Structured image outputs keyed by target platform and configuration name.
       # Usage:
@@ -121,26 +136,39 @@
           currentSystem = builtins.currentSystem or "x86_64-linux";
 
           # Group configurations by their target platform
-          targetPlatformOf = name: conf:
-            let hostPlatform = conf.config.nixpkgs.hostPlatform.system or "x86_64-freebsd";
-            in if lib.hasInfix "freebsd" hostPlatform then "freebsd-x86_64"
-               else if lib.hasInfix "openbsd" hostPlatform then "openbsd-x86_64"
-               else hostPlatform;
+          targetPlatformOf =
+            name: conf:
+            let
+              hostPlatform = conf.config.nixpkgs.hostPlatform.system or "x86_64-freebsd";
+            in
+            if lib.hasInfix "freebsd" hostPlatform then
+              "freebsd-x86_64"
+            else if lib.hasInfix "openbsd" hostPlatform then
+              "openbsd-x86_64"
+            else
+              hostPlatform;
 
           buildImage = name: makeImage currentSystem (withPrebuiltSystem currentSystem name);
 
           # Build a map: { freebsd-x86_64 = { iso = ...; base = ...; }; openbsd-x86_64 = { ... }; }
-          allImages = lib.foldlAttrs (acc: name: conf:
+          allImages = lib.foldlAttrs (
+            acc: name: conf:
             let
               target = targetPlatformOf name conf;
               image = buildImage name;
-            in acc // {
-              ${target} = (acc.${target} or {}) // { ${name} = image; };
+            in
+            acc
+            // {
+              ${target} = (acc.${target} or { }) // {
+                ${name} = image;
+              };
             }
-          ) {} self.nixosConfigurations;
-        in allImages;
+          ) { } allConfigurations;
+        in
+        allImages;
 
       # Standard packages output (keyed by build platform, for Hydra/CI compatibility).
+      # Supported configurations only; experimental ones are under `images`.
       # Note: the top-level key is the BUILD platform (the machine compiling),
       # not the target. E.g. packages.x86_64-linux.iso builds a FreeBSD ISO on Linux.
       packages = forAllSystems (
