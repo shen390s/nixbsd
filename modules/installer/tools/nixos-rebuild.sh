@@ -577,7 +577,10 @@ fi
 # Update the version suffix if we're building from Git (so that
 # nixos-version shows something useful).
 if [[ -n $canRun && -z $flake ]]; then
-    if nixpkgs=$(runCmd nix-instantiate --find-file nixpkgs "${extraBuildFlags[@]}" 2>/dev/null); then
+    # (Only a Git checkout has a suffix to record; a store path is read-only.)
+    if nixpkgs=$(runCmd nix-instantiate --find-file nixpkgs "${extraBuildFlags[@]}" 2>/dev/null) \
+        && nixbsd=$(runCmd nix-instantiate --find-file nixbsd "${extraBuildFlags[@]}" 2>/dev/null) \
+        && [[ -e "$nixbsd/modules/installer/tools/get-version-suffix" && -e "$nixpkgs/.git" ]]; then
         suffix=$(runCmd $SHELL "$nixbsd/modules/installer/tools/get-version-suffix" "${extraBuildFlags[@]}" || true)
         if [ -n "$suffix" ]; then
             echo -n "$suffix" > "$nixpkgs/.version-suffix" || true
