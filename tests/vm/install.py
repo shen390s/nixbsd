@@ -22,8 +22,10 @@ disk = os.path.join(workdir(), "disk.qcow2")
 def machine(cdrom=None):
     # The firmware variables must persist from install to boot: the installer
     # writes the boot entry there.
+    # cache=writethrough: the VM is killed, not shut down, and with the
+    # default writeback cache QEMU loses qcow2 metadata (the ESP's files).
     args = ["-m", "6G", "-smp", "4",
-            "-drive", f"file={disk},if=none,id=hd0,format=qcow2"]
+            "-drive", f"file={disk},if=none,id=hd0,format=qcow2,cache=writethrough"]
     if cdrom:
         args += ["-device", "virtio-blk-pci,drive=hd0", "-cdrom", cdrom, "-boot", "d"]
     else:

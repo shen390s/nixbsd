@@ -117,6 +117,32 @@ if [[ ${NIXOS_CONFIG:0:1} != / ]]; then
     exit 1
 fi
 
+# Make <nixbsd> and <nixpkgs> resolvable when neither NIX_PATH nor -I
+# provides them (e.g. under sudo), from the sources the live system records
+# in /run/current-system/sources. nixos-rebuild uses the same lookup.
+findSearchPath() {
+    local name="$1" i
+    local iflags=()
+    for ((i = 0; i < ${#extraBuildFlags[@]}; i++)); do
+        if [[ ${extraBuildFlags[i]} == -I ]]; then
+            iflags+=(-I "${extraBuildFlags[i + 1]}")
+            i=$((i + 1))
+        fi
+    done
+    nix-instantiate --find-file "$name" "${iflags[@]}" 2>/dev/null
+}
+if [[ -z $flake ]]; then
+    for name in nixbsd nixpkgs; do
+        findSearchPath "$name" >/dev/null && continue
+        for src in "/run/current-system/sources/$name" "/nix/var/nix/profiles/nixbsd-sources/$name"; do
+            if [[ -e $src ]]; then
+                extraBuildFlags+=(-I "$name=$(readlink -f "$src")")
+                break
+            fi
+        done
+    done
+fi
+
 if [[ -n $flake ]]; then
     if [[ $flake =~ ^(.*)\#([^\#\"]*)$ ]]; then
        flake="${BASH_REMATCH[1]}"
@@ -354,6 +380,30 @@ fi
 nix-env --store "$mountPoint" "${extraBuildFlags[@]}" \
         --extra-substituters "$sub" \
         -p "$mountPoint"/nix/var/nix/profiles/system --set "$system" "${verbosity[@]}"
+
+# nixos-rebuild on the installed machine evaluates <nixbsd/nixos> and needs
+# the NixBSD and nixpkgs sources. Systems built with nixbsd.nixPath (the
+# default) carry the sources they were built from in $system/sources.
+# For a system without them (an older prebuilt --system path, or
+# nixbsd.nixPath.enable = false), store the live system's sources in the
+# target as profiles, which nixos-rebuild falls back to.
+# ($system may exist only in the target store, so look there, and test the
+# link itself: its target is an absolute store path.)
+hasSource() { [[ -L $mountPoint$system/sources/$1 ]]; }
+if ! hasSource nixbsd || ! hasSource nixpkgs; then
+    for name in nixbsd nixpkgs; do
+        if src=$(findSearchPath "$name") && [[ -n $src ]]; then
+            src=$(readlink -f "$src")
+            echo "recording the $name sources ($src) for nixos-rebuild..."
+            mkdir -p "$mountPoint"/nix/var/nix/profiles/nixbsd-sources
+            nix-env --store "$mountPoint" "${extraBuildFlags[@]}" --extra-substituters "$sub" \
+                    -p "$mountPoint/nix/var/nix/profiles/nixbsd-sources/$name" --set "$src" \
+                    --quiet "${verbosity[@]}"
+        else
+            echo "warning: <$name> not found; nixos-rebuild on the installed system will need -I $name=..." >&2
+        fi
+    done
+fi
 
 # Clean up temporary files copied for the build (OpenBSD only).
 case "@hostPlatform@" in

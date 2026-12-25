@@ -64,5 +64,17 @@ in
         "nixos-config=${cfg.configuration}"
       ]
     );
+
+    # The same sources at fixed paths, /run/current-system/sources/{nixbsd,
+    # nixpkgs}. nixos-install and nixos-rebuild fall back to these when
+    # NIX_PATH does not provide <nixbsd> or <nixpkgs> (sudo, cron, non-login
+    # ssh), and nixos-install checks that the system it installs has them.
+    # (Not in /etc: the live ISO copies /etc entries, and that would copy
+    # the whole nixpkgs tree.)
+    system.systemBuilderCommands = ''
+      mkdir -p $out/sources
+      ln -s ${storeRef nixbsdSource} $out/sources/nixbsd
+      ln -s ${storeRef _nixbsdNixpkgsPath} $out/sources/nixpkgs
+    '';
   };
 }

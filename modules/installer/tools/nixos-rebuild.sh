@@ -444,6 +444,39 @@ cleanup() {
 trap cleanup EXIT
 
 
+# Make <nixbsd>, <nixpkgs> and <nixos-config> resolvable when neither
+# NIX_PATH nor -I provides them (no login session: sudo, cron, ssh with a
+# command, or a system installed before NIX_PATH was set). Use the sources
+# the running system records in /run/current-system/sources
+# (modules/misc/nix-path.nix), or those nixos-install stored in
+# /nix/var/nix/profiles/nixbsd-sources. nixos-install uses the same lookup.
+findSearchPath() {
+    local name="$1" i
+    local iflags=()
+    for ((i = 0; i < ${#extraBuildFlags[@]}; i++)); do
+        if [[ ${extraBuildFlags[i]} == -I ]]; then
+            iflags+=(-I "${extraBuildFlags[i + 1]}")
+            i=$((i + 1))
+        fi
+    done
+    nix-instantiate --find-file "$name" "${iflags[@]}" >/dev/null 2>&1
+}
+if [[ -z $flake ]]; then
+    for name in nixbsd nixpkgs; do
+        findSearchPath "$name" && continue
+        for src in "/run/current-system/sources/$name" "/nix/var/nix/profiles/nixbsd-sources/$name"; do
+            if [[ -e $src ]]; then
+                extraBuildFlags+=(-I "$name=$(readlink -f "$src")")
+                break
+            fi
+        done
+    done
+    if ! findSearchPath nixos-config; then
+        config="${NIXOS_CONFIG:-/etc/nixos/configuration.nix}"
+        [[ -e $config ]] && extraBuildFlags+=(-I "nixos-config=$config")
+    fi
+fi
+
 # Re-execute nixos-rebuild from the Nixpkgs tree.
 if [[ -z $_NIXOS_REBUILD_REEXEC && -n $canRun && -z $fast ]]; then
     if [[ -z $flake ]]; then

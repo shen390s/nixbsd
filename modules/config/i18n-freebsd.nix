@@ -131,6 +131,21 @@ with lib;
       environment.sessionVariables = allLocaleVars;
       init.environment = allLocaleVars;
 
+      # libc looks for locales in /usr/share/locale unless PATH_LOCALE is
+      # set. Processes that do not get the variables above miss them: an ssh
+      # session (sshd uses neither PAM nor login.conf here), where bash
+      # warns "setlocale: LC_CTYPE: cannot change locale (en_US.UTF-8)" as
+      # soon as /etc/profile sets LANG (before it sets PATH_LOCALE), and
+      # cron jobs, daemons or `sudo`. Point the default path at the
+      # system's locales.
+      system.activationScripts.usrsharelocale = ''
+        if [ -L /usr/share/locale ] || [ ! -e /usr/share/locale ]; then
+          mkdir -p /usr/share
+          rm -f /usr/share/locale
+          ln -s /run/current-system/sw/share/locale /usr/share/locale
+        fi
+      '';
+
       # Set PATH_LOCALE in login.conf so locale is available before shell
       # profile scripts run (bash calls setlocale() at startup).
       users.classes.default.settings.setenv = "PATH_LOCALE=/run/current-system/sw/share/locale,LANG=${config.i18n.defaultLocale}";

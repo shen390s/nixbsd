@@ -392,12 +392,16 @@ exit code after fixing the filesystem.
 
 ### nixos-rebuild reports "file nixbsd was not found" {#sec-trouble-nix-path}
 
-`nixos-rebuild` needs `<nixbsd>`, `<nixpkgs>` and `<nixos-config>` in
-`NIX_PATH`. Systems built from a NixBSD revision that has
-`modules/misc/nix-path.nix` (the `nixbsd.nixPath` options) set it
-automatically and keep both sources in the system closure. Systems
-installed before that have neither, so fetch the sources once and pass them
-with `-I`:
+`nixos-rebuild` needs `<nixbsd>`, `<nixpkgs>` and `<nixos-config>`.
+Systems built from a NixBSD revision that has `modules/misc/nix-path.nix`
+(the `nixbsd.nixPath` options) keep the sources they were built from in
+`/run/current-system/sources`, set `NIX_PATH` to them, and `nixos-rebuild`
+and `nixos-install` fall back to them when `NIX_PATH` is not set (sudo, cron,
+ssh with a command). If the installed system has no sources (an older
+prebuilt system, or `nixbsd.nixPath.enable = false`), `nixos-install`
+stores the live system's sources in `/nix/var/nix/profiles/nixbsd-sources`
+instead. Systems installed before all this have neither, so fetch the
+sources once and pass them with `-I`:
 
 ```console
 # nixbsd=$(nix-prefetch-url --unpack --print-path \
