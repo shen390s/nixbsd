@@ -392,30 +392,26 @@ exit code after fixing the filesystem.
 
 ### nixos-rebuild reports "file nixbsd was not found" {#sec-trouble-nix-path}
 
-The `NIX_PATH` environment variable is not set. This is configured
-automatically on the live ISO but must be set on the installed system.
-
-Add to your `configuration.nix`:
-
-```nix
-{ nixbsdSource, _nixbsdNixpkgsPath, ... }:
-{
-  environment.sessionVariables.NIX_PATH =
-    "nixbsd=${nixbsdSource}:nixpkgs=${_nixbsdNixpkgsPath}";
-}
-```
-
-Then rebuild. As a temporary workaround:
+`nixos-rebuild` needs `<nixbsd>`, `<nixpkgs>` and `<nixos-config>` in
+`NIX_PATH`. Systems built from a NixBSD revision that has
+`modules/misc/nix-path.nix` (the `nixbsd.nixPath` options) set it
+automatically and keep both sources in the system closure. Systems
+installed before that have neither, so fetch the sources once and pass them
+with `-I`:
 
 ```console
-# export NIX_PATH="nixbsd=/nix/store/...-source:nixpkgs=/nix/store/...-source"
+# nixbsd=$(nix-prefetch-url --unpack --print-path \
+    https://github.com/shen390s/nixbsd/archive/develop.tar.gz | tail -n 1)
+# nixpkgs=$(nix-prefetch-url --unpack --print-path \
+    https://releases.nixos.org/nixos/unstable-small/nixos-26.11pre1040699.7d4b60cc1654/nixexprs.tar.xz | tail -n 1)
+# nixos-rebuild switch -I nixbsd=$nixbsd -I nixpkgs=$nixpkgs \
+    -I nixos-config=/etc/nixos/configuration.nix
 ```
 
-The correct store paths can be found via:
-
-```console
-# nix eval --raw 'nixbsd#nixosConfigurations.base.config.environment.sessionVariables.NIX_PATH'
-```
+Use the nixpkgs URL from `flake.lock` (`nodes.nixpkgs.locked.url`) of the
+NixBSD revision you fetch: only the pinned nixpkgs matches the binary cache.
+After that rebuild, `NIX_PATH` is set (log in again) and plain
+`nixos-rebuild switch` works.
 
 ### mount_msdosfs: Invalid argument {#sec-trouble-msdosfs}
 

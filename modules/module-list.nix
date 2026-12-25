@@ -59,6 +59,7 @@ in
   ./misc/extra-ids.nix
   ./misc/man-db.nix
   ./misc/nix-overlay.nix
+  ./misc/nix-path.nix
   ./misc/substituter.nix
   ./programs/ssh.nix
   ./programs/tmux.nix # both

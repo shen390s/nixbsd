@@ -2,7 +2,7 @@
 # Produces a bootable live ISO suitable for installation or recovery.
 #
 # Build with: nix build .#images.freebsd-x86_64.iso.isoImage
-{ config, lib, pkgs, nixbsdSource ? ./., _nixbsdNixpkgsPath, ... }:
+{ config, lib, pkgs, ... }:
 {
   imports = [
     ../../modules/installer/cd-dvd/iso-image.nix
@@ -51,8 +51,8 @@
     vim
   ];
 
-  # Set NIX_PATH so that nixos-install and nixos-rebuild can find <nixbsd> and <nixpkgs>
-  environment.sessionVariables.NIX_PATH = "nixbsd=${nixbsdSource}:nixpkgs=${_nixbsdNixpkgsPath}";
+  # NIX_PATH (<nixbsd>, <nixpkgs>) for nixos-install comes from
+  # modules/misc/nix-path.nix.
 
   # Include installer tools
   system.includeInstallerDependencies = true;
