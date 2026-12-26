@@ -117,6 +117,13 @@ in
       nix.settings.sandbox-fallback = false;
       nix.settings.sandbox-paths = [ "/bin/sh=${lib.getExe pkgs.pkgsStatic.bash}" ];
 
+      # Nix builds in a jail on FreeBSD only from 2.35. With an older Nix
+      # every build fails with "sandboxing builds is not supported on this
+      # platform" (sandbox-fallback is off), so do not enable the sandbox.
+      nix.settings.sandbox = mkIf (
+        pkgs.stdenv.hostPlatform.isFreeBSD && lib.versionOlder (lib.getVersion cfg.package) "2.35"
+      ) (lib.mkDefault false);
+
     }
     (mkIf (!config.boot.isJail) {
       init.services.nix-daemon = {

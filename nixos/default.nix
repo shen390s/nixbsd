@@ -10,8 +10,9 @@
 #   nixpkgs=<path-to-nixpkgs-source>
 #   nixos-config=<path-to-configuration.nix> (or passed via -I)
 
-{ configuration ? <nixos-config>
-, system ? builtins.currentSystem
+{
+  configuration ? <nixos-config>,
+  system ? builtins.currentSystem,
 }:
 
 let
@@ -22,7 +23,6 @@ let
     };
     modules = [
       configuration
-      { nixpkgs.overrideNix = false; }
     ];
   };
 in
