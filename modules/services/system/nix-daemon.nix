@@ -133,7 +133,15 @@ in
           "tempfiles"
         ];
 
-        path = with pkgs; [ nixPackage ] ++ optionals cfg.distributedBuilds [ gzip ];
+        # ssh for remote builders (nix.buildMachines), as on NixOS: builds
+        # of non-root users go through the daemon.
+        path =
+          with pkgs;
+          [
+            nixPackage
+            config.programs.ssh.package
+          ]
+          ++ optionals cfg.distributedBuilds [ gzip ];
         environment = cfg.envVars // {
           CURL_CA_BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
         };
@@ -141,9 +149,14 @@ in
         startType = "foreground";
         startCommand = [ "${nixPackage}/bin/nix-daemon" ];
 
-        # THIS IS A HACK
+        # nix-daemon runs under daemon(8), and the pidfile holds the
+        # supervisor's PID. Interrupt nix-daemon itself (it shuts down cleanly
+        # on SIGINT) and the supervisor exits with it. Interrupting the
+        # supervisor instead made it exit without stopping nix-daemon, so
+        # every restart (e.g. a switch that changes Nix) left the old daemon
+        # running.
         preStop = ''
-          kill -INT $(cat ''${pidfile-/dev/null}) &>/dev/null || true
+          pkill -INT -P "$(cat ''${pidfile:-/dev/null})" &>/dev/null || true
         '';
 
       };
